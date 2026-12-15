@@ -26,6 +26,7 @@ import {
 } from "@/engine/generator";
 import { simulateBoard } from "@/engine/simulator";
 import { getClueDeltaText, getSmartHint } from "@/engine/solver";
+import { TUTORIAL_STEPS, getTutorialStep } from "@/engine/tutorial";
 import {
   COLOR_INFO,
   PIECE_LABELS,
@@ -55,9 +56,11 @@ import {
 import {
   loadLocalProgress,
   loadSavedBoard,
+  loadTutorialCompleted,
   loadUserSettings,
   saveActiveBoard,
   saveLocalProgress,
+  saveTutorialCompleted,
   saveUserSettings,
 } from "@/lib/storage";
 import { SignOutButton } from "@/components/sign-out-button";
@@ -86,7 +89,7 @@ function defaultToolForSpec(spec: PuzzleSpec): ToolType {
 }
 
 export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
-  const [spec, setSpec] = useState<PuzzleSpec>(() => CAMPAIGN_LEVELS[0]);
+  const [spec, setSpec] = useState<PuzzleSpec>(() => TUTORIAL_STEPS[0].spec);
   const [placements, setPlacements] = useState<PlacementMap>({});
   const [history, setHistory] = useState<PlacementMap[]>([]);
   const [activeTool, setActiveTool] = useState<ToolType>("blocker");
@@ -135,9 +138,12 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
       setProgress(localProg);
 
       const saved = loadSavedBoard();
+      const tutorialDone = loadTutorialCompleted();
       if (saved) {
         let restoredSpec: PuzzleSpec | null = null;
-        if (saved.mode === "campaign" && saved.levelNumber) {
+        if (saved.mode === "tutorial" && saved.levelNumber) {
+          restoredSpec = getTutorialStep(saved.levelNumber).spec;
+        } else if (saved.mode === "campaign" && saved.levelNumber) {
           restoredSpec = getCampaignLevel(saved.levelNumber);
         } else if (saved.mode === "daily" && saved.seed) {
           const datePart = saved.seed.replace("chroma-daily-", "");
@@ -162,6 +168,9 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
             setHasWonCurrent(true);
           }
         }
+      } else if (tutorialDone) {
+        setSpec(CAMPAIGN_LEVELS[0]);
+        setActiveTool(defaultToolForSpec(CAMPAIGN_LEVELS[0]));
       }
       setHydrated(true);
     });
@@ -238,6 +247,17 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
         setActiveHint(null);
         setHintStage(0);
         setAiTip(null);
+
+        if (spec.mode === "tutorial") {
+          if (spec.levelNumber === TUTORIAL_STEPS.length) {
+            saveTutorialCompleted(true);
+            playWinChord(muted);
+          } else {
+            playClueLockHum(muted, 6);
+          }
+          return;
+        }
+
         playWinChord(muted);
 
         setProgress((prev) => {
@@ -310,6 +330,28 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
     const sim = simulateBoard(nextSpec, {});
     prevSatisfiedRef.current = sim.clueStatus.filter((c) => c.satisfied).length;
   }, []);
+
+  const handleSelectTutorial = useCallback(
+    (stepNumber = 1) => {
+      loadPuzzle(getTutorialStep(stepNumber).spec);
+    },
+    [loadPuzzle],
+  );
+
+  const handleAdvanceTutorial = useCallback(() => {
+    const currentStep = spec.levelNumber ?? 1;
+    if (currentStep < TUTORIAL_STEPS.length) {
+      loadPuzzle(getTutorialStep(currentStep + 1).spec);
+    } else {
+      saveTutorialCompleted(true);
+      loadPuzzle(getCampaignLevel(1));
+    }
+  }, [spec.levelNumber, loadPuzzle]);
+
+  const handleSkipTutorial = useCallback(() => {
+    saveTutorialCompleted(true);
+    loadPuzzle(getCampaignLevel(1));
+  }, [loadPuzzle]);
 
   const handleSelectCampaign = useCallback(
     (levelNumber: number) => {
@@ -568,11 +610,35 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
     [spec.inventory],
   );
 
-  const showFirstMoveBeacon =
-    spec.mode === "campaign" &&
-    spec.levelNumber === 1 &&
-    moves === 0 &&
-    Object.keys(placements).length === 0;
+  const activeTutorialStep = useMemo(() => {
+    if (spec.mode !== "tutorial") return null;
+    return getTutorialStep(spec.levelNumber ?? 1);
+  }, [spec.mode, spec.levelNumber]);
+
+  const tutorialNeedsToolSelect = Boolean(
+    activeTutorialStep &&
+      !hasWonCurrent &&
+      activeTutorialStep.requiredTool &&
+      activeTool !== activeTutorialStep.requiredTool,
+  );
+
+  const beaconCell = useMemo(() => {
+    if (activeTutorialStep) {
+      if (hasWonCurrent || tutorialNeedsToolSelect) return null;
+      return activeTutorialStep.targetCell;
+    }
+    if (
+      spec.mode === "campaign" &&
+      spec.levelNumber === 1 &&
+      moves === 0 &&
+      Object.keys(placements).length === 0
+    ) {
+      return { row: 1, col: 0 };
+    }
+    return null;
+  }, [activeTutorialStep, hasWonCurrent, tutorialNeedsToolSelect, spec.mode, spec.levelNumber, moves, placements]);
+
+  const beaconLabel = activeTutorialStep ? "Tap" : undefined;
 
   return (
     <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#070B14] text-slate-100">
@@ -590,11 +656,13 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
           />
           <div className="min-w-0">
             <div className="truncate text-xs font-extrabold tracking-tight text-white">
-              {spec.mode === "campaign"
-                ? `L${spec.levelNumber} · ${spec.title}`
-                : spec.mode === "daily"
-                  ? "Daily Lock"
-                  : `${spec.difficulty[0].toUpperCase()}${spec.difficulty.slice(1)} Lock`}
+              {spec.mode === "tutorial"
+                ? `Tutorial ${spec.levelNumber ?? 1}/${TUTORIAL_STEPS.length}`
+                : spec.mode === "campaign"
+                  ? `L${spec.levelNumber} · ${spec.title}`
+                  : spec.mode === "daily"
+                    ? "Daily Lock"
+                    : `${spec.difficulty[0].toUpperCase()}${spec.difficulty.slice(1)} Lock`}
             </div>
           </div>
           <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
@@ -676,13 +744,73 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
         </div>
       </header>
 
-      {/* Clue Inspector / Smart Hint Bar */}
+      {/* Clue Inspector / Interactive Tutorial / Smart Hint Bar */}
       <section
         aria-live="polite"
         data-testid="clue-inspector"
         className="mx-auto flex w-full max-w-md shrink-0 items-center justify-between gap-2 px-3 pt-2 pb-1"
       >
-        {aiTip ? (
+        {activeTutorialStep ? (
+          <div
+            data-testid="tutorial-banner"
+            className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs transition-colors ${
+              hasWonCurrent
+                ? "border-emerald-400/60 bg-emerald-950/50 text-emerald-100"
+                : "border-cyan-400/50 bg-cyan-950/40 text-cyan-50"
+            }`}
+          >
+            <div className="min-w-0 flex-1">
+              <div className="mb-0.5 flex items-center gap-1.5">
+                <span className="font-extrabold text-cyan-300">
+                  {activeTutorialStep.headline}
+                </span>
+                <span className="flex items-center gap-1" aria-hidden="true">
+                  {TUTORIAL_STEPS.map((st) => (
+                    <span
+                      key={st.stepNumber}
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        st.stepNumber < activeTutorialStep.stepNumber ||
+                        (st.stepNumber === activeTutorialStep.stepNumber && hasWonCurrent)
+                          ? "bg-emerald-400"
+                          : st.stepNumber === activeTutorialStep.stepNumber
+                            ? "bg-cyan-300"
+                            : "bg-slate-600"
+                      }`}
+                    />
+                  ))}
+                </span>
+              </div>
+              <p className="leading-snug text-slate-200">
+                {hasWonCurrent
+                  ? activeTutorialStep.successMessage
+                  : tutorialNeedsToolSelect && activeTutorialStep.selectToolPrompt
+                    ? activeTutorialStep.selectToolPrompt
+                    : activeTutorialStep.prompt}
+              </p>
+            </div>
+            {hasWonCurrent ? (
+              <button
+                type="button"
+                data-testid="tutorial-next"
+                onClick={handleAdvanceTutorial}
+                className="shrink-0 min-h-[38px] rounded-lg bg-emerald-400 px-3 py-1.5 text-xs font-extrabold text-slate-950 transition hover:bg-emerald-300 active:scale-95"
+              >
+                {activeTutorialStep.stepNumber < TUTORIAL_STEPS.length
+                  ? "Next →"
+                  : "Play L1 →"}
+              </button>
+            ) : (
+              <button
+                type="button"
+                data-testid="tutorial-skip"
+                onClick={handleSkipTutorial}
+                className="shrink-0 min-h-[34px] rounded-lg border border-slate-700 bg-slate-900/80 px-2.5 py-1 text-[11px] font-semibold text-slate-300 transition hover:border-slate-500 hover:text-white active:scale-95"
+              >
+                Skip
+              </button>
+            )}
+          </div>
+        ) : aiTip ? (
           <div className="flex w-full items-start justify-between gap-2 rounded-xl border border-cyan-400/40 bg-cyan-950/40 px-3 py-2 text-xs text-cyan-100">
             <div className="flex items-start gap-2">
               <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-300" />
@@ -766,7 +894,7 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
             <span className="text-[11px] text-slate-400">
               {focusedProjectorId
                 ? "Beam spotlighted · Tap projector to clear"
-                : showFirstMoveBeacon
+                : beaconCell
                   ? "Tap the glowing tile to block Magenta"
                   : "Tap any clue to inspect mix"}
             </span>
@@ -786,7 +914,8 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
           activeHint={activeHint}
           shakeKey={shakeKey}
           recentBurst={recentBurst}
-          showFirstMoveBeacon={showFirstMoveBeacon}
+          beaconCell={beaconCell}
+          beaconLabel={beaconLabel}
           onTileTap={handleTileTap}
           onTileSafeToggle={handleTileSafeToggle}
           onClueTap={handleClueTap}
@@ -803,6 +932,8 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
               const info = PIECE_LABELS[piece];
               const remaining = spec.inventory[piece] - simulation.inventoryUsed[piece];
               const isSelected = activeTool === piece;
+              const isTutorialTargetTool =
+                tutorialNeedsToolSelect && activeTutorialStep?.requiredTool === piece;
               return (
                 <button
                   key={piece}
@@ -811,9 +942,11 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
                   aria-pressed={isSelected}
                   onClick={() => setActiveTool(piece)}
                   className={`relative flex min-h-[48px] min-w-[56px] flex-1 flex-col items-center justify-center rounded-xl border px-2 py-1 transition active:scale-95 ${
-                    isSelected
-                      ? "border-cyan-400 bg-slate-800/95 shadow-[0_0_14px_rgba(0,229,255,0.22)]"
-                      : "border-slate-800 bg-slate-900/80 hover:border-slate-600"
+                    isTutorialTargetTool
+                      ? "animate-diegetic-beacon border-cyan-300 bg-cyan-400/20"
+                      : isSelected
+                        ? "border-cyan-400 bg-slate-800/95 shadow-[0_0_14px_rgba(0,229,255,0.22)]"
+                        : "border-slate-800 bg-slate-900/80 hover:border-slate-600"
                   }`}
                 >
                   <div className="flex items-center gap-1">
@@ -923,6 +1056,7 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
           currentLevel={spec.levelNumber}
           progress={progress}
           dailyDate={dailyDate}
+          onSelectTutorial={() => handleSelectTutorial(1)}
           onSelectCampaign={handleSelectCampaign}
           onSelectDaily={handleSelectDaily}
           onSelectEndless={handleSelectEndless}

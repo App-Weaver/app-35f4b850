@@ -31,7 +31,8 @@ interface OpticalBoardProps {
   activeHint: SmartHint | null;
   shakeKey: number;
   recentBurst: BurstParticle | null;
-  showFirstMoveBeacon: boolean;
+  beaconCell: { row: number; col: number } | null;
+  beaconLabel?: string;
   onTileTap: (row: number, col: number) => void;
   onTileSafeToggle: (row: number, col: number) => void;
   onClueTap: (row: number, col: number) => void;
@@ -416,7 +417,8 @@ export function OpticalBoard({
   activeHint,
   shakeKey,
   recentBurst,
-  showFirstMoveBeacon,
+  beaconCell,
+  beaconLabel,
   onTileTap,
   onTileSafeToggle,
   onClueTap,
@@ -565,7 +567,11 @@ export function OpticalBoard({
                 const isHintClue =
                   activeHint?.highlightClue?.row === r &&
                   activeHint?.highlightClue?.col === c;
-                const isBeacon = showFirstMoveBeacon && r === 1 && c === 0;
+                const isBeacon =
+                  beaconCell !== null &&
+                  beaconCell.row === r &&
+                  beaconCell.col === c &&
+                  piece === "empty";
                 const hasBurst =
                   recentBurst !== null &&
                   recentBurst.row === r &&
@@ -631,6 +637,16 @@ export function OpticalBoard({
                     } ${isBeacon ? "animate-diegetic-beacon" : ""}`}
                   >
                     <PieceVisual piece={piece} symbolsMode={symbolsMode} />
+
+                    {/* Diegetic tutorial/onboarding micro-badge */}
+                    {isBeacon && beaconLabel && (
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none rounded-full bg-cyan-400/90 px-2 py-0.5 text-[10px] font-black tracking-wide text-slate-950 shadow-[0_0_12px_rgba(0,229,255,0.7)]"
+                      >
+                        {beaconLabel}
+                      </span>
+                    )}
 
                     {/* Directional particle burst on placement */}
                     {hasBurst && (

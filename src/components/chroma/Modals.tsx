@@ -119,6 +119,7 @@ export function ModeSelectorModal({
   currentLevel,
   progress,
   dailyDate,
+  onSelectTutorial,
   onSelectCampaign,
   onSelectDaily,
   onSelectEndless,
@@ -128,12 +129,15 @@ export function ModeSelectorModal({
   currentLevel?: number;
   progress: PlayerProgress;
   dailyDate: string;
+  onSelectTutorial: () => void;
   onSelectCampaign: (levelNumber: number) => void;
   onSelectDaily: () => void;
   onSelectEndless: (difficulty: Difficulty) => void;
   onClose: () => void;
 }) {
-  const [tab, setTab] = useState<GameMode>(currentMode);
+  const [tab, setTab] = useState<"campaign" | "daily" | "endless">(
+    currentMode === "tutorial" ? "campaign" : currentMode,
+  );
   const dailyDone = Boolean(progress.dailyCompletions[dailyDate]);
   const dailyCount = Object.keys(progress.dailyCompletions).length;
   const milestone = getCurrentAndNextMilestone(progress);
@@ -194,39 +198,62 @@ export function ModeSelectorModal({
         </div>
 
         {tab === "campaign" && (
-          <div className="grid grid-cols-2 gap-2">
-            {CAMPAIGN_LEVELS.map((lvl) => {
-              const num = lvl.levelNumber ?? 1;
-              const completed = progress.campaignCompleted.includes(num);
-              const active = currentMode === "campaign" && currentLevel === num;
-              return (
-                <button
-                  key={lvl.id}
-                  type="button"
-                  onClick={() => {
-                    onSelectCampaign(num);
-                    onClose();
-                  }}
-                  className={`flex min-h-[56px] flex-col items-start justify-center rounded-xl border px-3 py-2 text-left transition active:scale-[0.98] ${
-                    active
-                      ? "border-cyan-400 bg-cyan-400/15"
-                      : completed
-                        ? "border-emerald-500/40 bg-emerald-500/10 hover:border-emerald-400/70"
-                        : "border-slate-800 bg-slate-900/70 hover:border-slate-600"
-                  }`}
-                >
-                  <div className="flex w-full items-center justify-between text-[11px] font-bold">
-                    <span className="text-cyan-300">
-                      L{num} · {lvl.size}×{lvl.size}
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              data-testid="replay-tutorial-button"
+              onClick={() => {
+                onSelectTutorial();
+                onClose();
+              }}
+              className="flex w-full min-h-[44px] items-center justify-between rounded-xl border border-cyan-400/40 bg-cyan-400/10 px-3.5 py-2 text-left transition hover:bg-cyan-400/20 active:scale-[0.98]"
+            >
+              <div>
+                <div className="text-xs font-bold text-cyan-200">
+                  Interactive Tutorial (3 quick steps)
+                </div>
+                <div className="text-[11px] text-slate-400">
+                  Hands-on guide to blocking, CMY mixing &amp; pass filters
+                </div>
+              </div>
+              <span className="rounded-lg bg-cyan-400/20 px-2 py-0.5 text-[11px] font-bold text-cyan-200">
+                Play
+              </span>
+            </button>
+            <div className="grid grid-cols-2 gap-2">
+              {CAMPAIGN_LEVELS.map((lvl) => {
+                const num = lvl.levelNumber ?? 1;
+                const completed = progress.campaignCompleted.includes(num);
+                const active = currentMode === "campaign" && currentLevel === num;
+                return (
+                  <button
+                    key={lvl.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectCampaign(num);
+                      onClose();
+                    }}
+                    className={`flex min-h-[56px] flex-col items-start justify-center rounded-xl border px-3 py-2 text-left transition active:scale-[0.98] ${
+                      active
+                        ? "border-cyan-400 bg-cyan-400/15"
+                        : completed
+                          ? "border-emerald-500/40 bg-emerald-500/10 hover:border-emerald-400/70"
+                          : "border-slate-800 bg-slate-900/70 hover:border-slate-600"
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between text-[11px] font-bold">
+                      <span className="text-cyan-300">
+                        L{num} · {lvl.size}×{lvl.size}
+                      </span>
+                      {completed && <Check className="h-3.5 w-3.5 text-emerald-400" />}
+                    </div>
+                    <span className="truncate text-xs font-semibold text-white">
+                      {lvl.title}
                     </span>
-                    {completed && <Check className="h-3.5 w-3.5 text-emerald-400" />}
-                  </div>
-                  <span className="truncate text-xs font-semibold text-white">
-                    {lvl.title}
-                  </span>
-                </button>
-              );
-            })}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 

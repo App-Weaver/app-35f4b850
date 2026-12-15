@@ -14,7 +14,6 @@ import {
   cellKey,
   isPlaceablePiece,
   pieceBlocksColor,
-  totalInventory,
 } from "./types";
 
 interface RayToClue {
@@ -491,22 +490,13 @@ export function getSmartHint(
 
   if (bestNudge) return bestNudge;
 
-  // All clues satisfied, but inventory isn't exact
+  // All clues satisfied or remaining conflict check
   if (wrongCells.length > 0) {
     const w = wrongCells[0];
     return {
       stage: 1,
-      message: `Check Row ${w.row + 1}, Col ${w.col + 1} — a placed piece conflicts with the unique optical lock.`,
+      message: `Check Row ${w.row + 1}, Col ${w.col + 1} — a placed piece conflicts with the target light blend.`,
       highlightCells: [{ row: w.row, col: w.col }],
-    };
-  }
-
-  if (missingCells.length > 0) {
-    const invLeft = totalInventory(spec.inventory) - totalInventory(sim.inventoryUsed);
-    return {
-      stage: 1,
-      message: `All clues match, but ${invLeft} piece${invLeft > 1 ? "s" : ""} remain in your inventory. Place ${invLeft > 1 ? "them" : "it"} without blocking required beams.`,
-      highlightCells: missingCells.map((m) => ({ row: m.row, col: m.col })),
     };
   }
 

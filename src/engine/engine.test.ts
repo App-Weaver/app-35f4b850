@@ -3,6 +3,7 @@ import { CAMPAIGN_LEVELS } from "./campaign";
 import { generateDailyPuzzle, generatePuzzle } from "./generator";
 import { simulateBoard } from "./simulator";
 import { countSolutions, getSmartHint } from "./solver";
+import { TUTORIAL_STEPS } from "./tutorial";
 import {
   COLOR_B,
   COLOR_C,
@@ -177,5 +178,41 @@ describe("Procedural Generator & Daily Determinism", () => {
     expect(a.inventory).toEqual(b.inventory);
     expect(countSolutions(a, 2)).toBe(1);
     expect(a.clues).not.toEqual(c.clues);
+  });
+});
+
+describe("Win Condition & Interactive Tutorial", () => {
+  it("marks a puzzle solved as soon as all clue tiles match without requiring all blocks to be placed", () => {
+    const spec: PuzzleSpec = {
+      id: "test-spare-blocks",
+      title: "Spare Blocks",
+      size: 4,
+      difficulty: "easy",
+      mode: "endless",
+      projectors: [
+        { id: "t1", edge: "top", index: 1, color: COLOR_C },
+        { id: "l1", edge: "left", index: 1, color: COLOR_M },
+      ],
+      clues: [{ row: 1, col: 1, target: COLOR_C }],
+      inventory: { blocker: 3, filter_c: 0, filter_m: 0, filter_y: 0 },
+    };
+
+    // Place only 1 of 3 available blockers -> clue matches -> solved!
+    const sim = simulateBoard(spec, { "1,0": "blocker" });
+    expect(sim.allCluesSatisfied).toBe(true);
+    expect(sim.inventoryWithinBudget).toBe(true);
+    expect(sim.inventoryExact).toBe(false);
+    expect(sim.isSolved).toBe(true);
+  });
+
+  it("verifies all 3 interactive tutorial steps solve cleanly with their target solution", () => {
+    expect(TUTORIAL_STEPS).toHaveLength(3);
+    for (const step of TUTORIAL_STEPS) {
+      const before = simulateBoard(step.spec, {});
+      expect(before.isSolved, `Tutorial step ${step.stepNumber} starts unsolved`).toBe(false);
+
+      const after = simulateBoard(step.spec, step.spec.solution ?? {});
+      expect(after.isSolved, `Tutorial step ${step.stepNumber} solves cleanly`).toBe(true);
+    }
   });
 });

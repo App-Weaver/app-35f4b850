@@ -194,6 +194,6 @@ export function simulateBoard(
     inventoryUsed,
     inventoryWithinBudget,
     inventoryExact,
-    isSolved: allCluesSatisfied && inventoryExact,
+    isSolved: allCluesSatisfied && inventoryWithinBudget,
   };
 }

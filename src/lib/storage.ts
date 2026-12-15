@@ -4,6 +4,7 @@ import { type PlayerProgress, createEmptyProgress } from "@/lib/progress";
 const PROGRESS_KEY = "chroma_lock_progress_v1";
 const SETTINGS_KEY = "chroma_lock_settings_v1";
 const SESSION_KEY = "chroma_lock_active_board_v1";
+const TUTORIAL_KEY = "chroma_lock_tutorial_done_v1";
 
 export interface UserSettings {
   symbolsMode: boolean;
@@ -99,6 +100,24 @@ export function saveActiveBoard(state: SavedBoardState): void {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(SESSION_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadTutorialCompleted(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(TUTORIAL_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function saveTutorialCompleted(completed: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(TUTORIAL_KEY, completed ? "1" : "0");
   } catch {
     // Ignore
   }

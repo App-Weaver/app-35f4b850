@@ -17,7 +17,7 @@ export type PieceType = "empty" | "safe" | PlaceablePiece;
 export type ToolType = PlaceablePiece | "safe" | "eraser";
 
 export type Difficulty = "easy" | "medium" | "hard";
-export type GameMode = "campaign" | "daily" | "endless";
+export type GameMode = "tutorial" | "campaign" | "daily" | "endless";
 
 export interface ColorInfo {
   mask: ColorMask;

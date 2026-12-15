@@ -1,0 +1,465 @@
+"use client";
+
+import React, { useState } from "react";
+import {
+  Calendar,
+  Check,
+  Copy,
+  Infinity as InfinityIcon,
+  Layers,
+  Sparkles,
+  Trophy,
+  X,
+} from "lucide-react";
+import { CAMPAIGN_LEVELS } from "@/engine/campaign";
+import {
+  COLOR_INFO,
+  type ColorMask,
+  type Difficulty,
+  type GameMode,
+  type PuzzleSpec,
+  type SimulationResult,
+} from "@/engine/types";
+import {
+  type PlayerProgress,
+  getCurrentAndNextMilestone,
+} from "@/lib/progress";
+
+const ALL_MASKS: ColorMask[] = [0, 1, 2, 4, 3, 5, 6, 7];
+
+export function CmyGuideModal({ onClose }: { onClose: () => void }) {
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="CMY Color Mixing Guide"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        className="animate-modal-enter w-full max-w-md rounded-2xl border border-slate-700/80 bg-[#0E1525] p-5 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mb-3 flex items-center justify-between">
+          <div>
+            <h2 className="text-base font-bold text-white">CMY Optical Mixing Guide</h2>
+            <p className="text-xs text-slate-400">
+              Beams combine additively in bitmask logic (3 primaries → 8 states)
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close guide"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700 bg-slate-800/80 text-slate-300 hover:bg-slate-700"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          {ALL_MASKS.map((mask) => {
+            const info = COLOR_INFO[mask];
+            const isObsidian = mask === 7;
+            const isShadow = mask === 0;
+            return (
+              <div
+                key={mask}
+                className="flex items-center gap-2.5 rounded-xl border border-slate-800 bg-slate-900/75 px-3 py-2"
+              >
+                <span
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-black"
+                  style={
+                    isObsidian
+                      ? {
+                          background: "#0f172a",
+                          boxShadow: "0 0 0 2px #F8FAFC",
+                          color: "#FFFFFF",
+                        }
+                      : isShadow
+                        ? {
+                            background: "#020617",
+                            boxShadow: "0 0 0 1.5px #64748B",
+                            color: "#94A3B8",
+                          }
+                        : {
+                            background: info.hex,
+                            boxShadow: `0 0 10px ${info.glow}`,
+                            color: mask === 1 || mask === 4 ? "#020617" : "#FFFFFF",
+                          }
+                  }
+                >
+                  {info.symbol}
+                </span>
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-semibold text-white">
+                    {info.name}
+                  </div>
+                  <div className="truncate text-[11px] text-slate-400">
+                    {info.recipe}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="mt-3 rounded-xl border border-slate-800 bg-slate-900/60 p-3 text-xs text-slate-300">
+          <strong className="text-cyan-300">Filters:</strong> Cyan Filter (▲) passes Cyan
+          and blocks Magenta &amp; Yellow. Long-press or right-click any tile to place a{" "}
+          <span className="font-mono text-slate-100">·</span> Safe pencil mark.
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function ModeSelectorModal({
+  currentMode,
+  currentLevel,
+  progress,
+  dailyDate,
+  onSelectCampaign,
+  onSelectDaily,
+  onSelectEndless,
+  onClose,
+}: {
+  currentMode: GameMode;
+  currentLevel?: number;
+  progress: PlayerProgress;
+  dailyDate: string;
+  onSelectCampaign: (levelNumber: number) => void;
+  onSelectDaily: () => void;
+  onSelectEndless: (difficulty: Difficulty) => void;
+  onClose: () => void;
+}) {
+  const [tab, setTab] = useState<GameMode>(currentMode);
+  const dailyDone = Boolean(progress.dailyCompletions[dailyDate]);
+  const dailyCount = Object.keys(progress.dailyCompletions).length;
+  const milestone = getCurrentAndNextMilestone(progress);
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Game Modes and Levels"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-3 backdrop-blur-sm sm:items-center"
+      onClick={onClose}
+    >
+      <div
+        className="animate-modal-enter w-full max-w-md rounded-2xl border border-slate-700/80 bg-[#0E1525] p-4 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mb-3 flex items-center justify-between">
+          <div>
+            <h2 className="text-base font-bold text-white">Chroma Lock Modes</h2>
+            <p className="text-xs text-slate-400">
+              {milestone.current ? milestone.current.title : "Unranked"} ·{" "}
+              {milestone.solved} solved
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close modes"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700 bg-slate-800/80 text-slate-300 hover:bg-slate-700"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Tabs */}
+        <div className="mb-3 grid grid-cols-3 gap-1.5 rounded-xl bg-slate-900/90 p-1">
+          {(
+            [
+              { id: "campaign", label: "Campaign", Icon: Layers },
+              { id: "daily", label: "Daily", Icon: Calendar },
+              { id: "endless", label: "Endless", Icon: InfinityIcon },
+            ] as const
+          ).map(({ id, label, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition ${
+                tab === id
+                  ? "bg-cyan-400/20 text-cyan-300 ring-1 ring-cyan-400/40"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {tab === "campaign" && (
+          <div className="grid grid-cols-2 gap-2">
+            {CAMPAIGN_LEVELS.map((lvl) => {
+              const num = lvl.levelNumber ?? 1;
+              const completed = progress.campaignCompleted.includes(num);
+              const active = currentMode === "campaign" && currentLevel === num;
+              return (
+                <button
+                  key={lvl.id}
+                  type="button"
+                  onClick={() => {
+                    onSelectCampaign(num);
+                    onClose();
+                  }}
+                  className={`flex min-h-[56px] flex-col items-start justify-center rounded-xl border px-3 py-2 text-left transition active:scale-[0.98] ${
+                    active
+                      ? "border-cyan-400 bg-cyan-400/15"
+                      : completed
+                        ? "border-emerald-500/40 bg-emerald-500/10 hover:border-emerald-400/70"
+                        : "border-slate-800 bg-slate-900/70 hover:border-slate-600"
+                  }`}
+                >
+                  <div className="flex w-full items-center justify-between text-[11px] font-bold">
+                    <span className="text-cyan-300">
+                      L{num} · {lvl.size}×{lvl.size}
+                    </span>
+                    {completed && <Check className="h-3.5 w-3.5 text-emerald-400" />}
+                  </div>
+                  <span className="truncate text-xs font-semibold text-white">
+                    {lvl.title}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {tab === "daily" && (
+          <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-sm font-bold text-white">
+                  Daily Lock · {dailyDate}
+                </div>
+                <div className="text-xs text-slate-400">
+                  Deterministic 5×5 puzzle — same board worldwide
+                </div>
+              </div>
+              {dailyDone && (
+                <span className="rounded-full bg-emerald-500/20 px-2.5 py-1 text-[11px] font-bold text-emerald-300">
+                  Solved ✓
+                </span>
+              )}
+            </div>
+            <div className="text-xs text-slate-300">
+              Cumulative Daily Locks solved:{" "}
+              <strong className="text-cyan-300">{dailyCount}</strong> (never resets on
+              missed days)
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                onSelectDaily();
+                onClose();
+              }}
+              className="w-full min-h-[44px] rounded-xl bg-cyan-400 font-bold text-slate-950 transition hover:bg-cyan-300 active:scale-[0.98]"
+            >
+              {dailyDone ? "Replay Today's Lock" : "Play Daily Lock"}
+            </button>
+          </div>
+        )}
+
+        {tab === "endless" && (
+          <div className="space-y-2">
+            {(
+              [
+                {
+                  diff: "easy" as const,
+                  title: "Easy · 4×4",
+                  desc: "Opaque blockers, crisp intro deductions",
+                  count: progress.endlessSolved.easy,
+                  accent: "text-emerald-300 border-emerald-500/30",
+                },
+                {
+                  diff: "medium" as const,
+                  title: "Medium · 5×5",
+                  desc: "Cross-grid Shadow & Obsidian intersections",
+                  count: progress.endlessSolved.medium,
+                  accent: "text-cyan-300 border-cyan-500/30",
+                },
+                {
+                  diff: "hard" as const,
+                  title: "Hard / Prismatic · 5×5",
+                  desc: "Blockers + selective CMY Pass Filters",
+                  count: progress.endlessSolved.hard,
+                  accent: "text-pink-300 border-pink-500/30",
+                },
+              ] as const
+            ).map((tier) => (
+              <button
+                key={tier.diff}
+                type="button"
+                onClick={() => {
+                  onSelectEndless(tier.diff);
+                  onClose();
+                }}
+                className={`flex w-full min-h-[58px] items-center justify-between rounded-xl border bg-slate-900/75 px-3.5 py-2.5 text-left transition hover:bg-slate-800/80 active:scale-[0.98] ${tier.accent}`}
+              >
+                <div>
+                  <div className="text-sm font-bold">{tier.title}</div>
+                  <div className="text-[11px] text-slate-400">{tier.desc}</div>
+                </div>
+                <span className="rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-mono text-slate-200">
+                  {tier.count} solved
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function WinOverlayModal({
+  spec,
+  simulation,
+  moves,
+  elapsedSeconds,
+  hintsUsed,
+  progress,
+  onPrimaryAction,
+  primaryLabel,
+  onClose,
+}: {
+  spec: PuzzleSpec;
+  simulation: SimulationResult;
+  moves: number;
+  elapsedSeconds: number;
+  hintsUsed: number;
+  progress: PlayerProgress;
+  onPrimaryAction: () => void;
+  primaryLabel: string;
+  onClose: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const milestone = getCurrentAndNextMilestone(progress);
+
+  const mins = Math.floor(elapsedSeconds / 60);
+  const secs = String(elapsedSeconds % 60).padStart(2, "0");
+
+  function buildShareGrid(): string {
+    const emojiByMask: Record<ColorMask, string> = {
+      0: "⬛",
+      1: "🩵",
+      2: "🩷",
+      3: "🟦",
+      4: "🟨",
+      5: "🟩",
+      6: "🟥",
+      7: "⚪",
+    };
+    const rows = simulation.cellMasks.map((row) =>
+      row.map((m) => emojiByMask[m]).join(""),
+    );
+    return `Chroma Lock — ${spec.title}\n${moves} moves · ${mins}:${secs}${hintsUsed === 0 ? " · Pure Logic" : ""}\n${rows.join("\n")}`;
+  }
+
+  async function handleCopy() {
+    try {
+      await navigator.clipboard.writeText(buildShareGrid());
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Ignore clipboard failure
+    }
+  }
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Puzzle Solved"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        className="animate-modal-enter w-full max-w-sm rounded-2xl border border-emerald-400/40 bg-[#0E1525] p-5 shadow-[0_0_50px_rgba(16,185,129,0.25)]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mb-3 flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-400/20 text-emerald-300 ring-1 ring-emerald-400/40">
+            <Trophy className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-lg font-extrabold text-white">Optical Lock Solved</h2>
+            <p className="text-xs text-slate-400">{spec.title}</p>
+          </div>
+        </div>
+
+        <div className="mb-4 grid grid-cols-3 gap-2 text-center">
+          <div className="rounded-xl border border-slate-800 bg-slate-900/80 py-2">
+            <div className="text-base font-bold text-white">{moves}</div>
+            <div className="text-[10px] uppercase tracking-wider text-slate-400">
+              Moves
+            </div>
+          </div>
+          <div className="rounded-xl border border-slate-800 bg-slate-900/80 py-2">
+            <div className="text-base font-bold text-white">
+              {mins}:{secs}
+            </div>
+            <div className="text-[10px] uppercase tracking-wider text-slate-400">
+              Time
+            </div>
+          </div>
+          <div className="rounded-xl border border-slate-800 bg-slate-900/80 py-2">
+            <div className="text-base font-bold text-emerald-300">
+              {hintsUsed === 0 ? "Pure" : `${hintsUsed}h`}
+            </div>
+            <div className="text-[10px] uppercase tracking-wider text-slate-400">
+              Deduction
+            </div>
+          </div>
+        </div>
+
+        {/* Unfinished Momentum: closest upcoming milestone */}
+        <div className="mb-4 rounded-xl border border-slate-800 bg-slate-900/75 p-3">
+          <div className="mb-1.5 flex items-center justify-between text-xs">
+            <span className="flex items-center gap-1.5 font-semibold text-cyan-300">
+              <Sparkles className="h-3.5 w-3.5" />
+              {milestone.next
+                ? `Next Rank: ${milestone.next.title}`
+                : "Max Rank: Obsidian Master"}
+            </span>
+            <span className="font-mono text-[11px] text-slate-300">
+              {milestone.next
+                ? `${milestone.solved}/${milestone.next.requiredSolved}`
+                : `${milestone.solved} solved`}
+            </span>
+          </div>
+          <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-blue-400 to-pink-500 transition-all duration-500"
+              style={{ width: `${milestone.percentToNext}%` }}
+            />
+          </div>
+        </div>
+
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => void handleCopy()}
+            className="flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800/80 px-3.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-700 active:scale-[0.98]"
+          >
+            {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+            {copied ? "Copied" : "Share"}
+          </button>
+          <button
+            type="button"
+            data-testid="win-primary-action"
+            onClick={onPrimaryAction}
+            className="flex-1 min-h-[46px] rounded-xl bg-cyan-400 px-4 text-sm font-extrabold text-slate-950 transition hover:bg-cyan-300 active:scale-[0.98]"
+          >
+            {primaryLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

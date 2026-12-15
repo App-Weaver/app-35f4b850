@@ -1,9 +1,10 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #0f172a;
-  --primary: #4f46e5;
+  --background: #070b14;
+  --foreground: #f1f5f9;
+  --primary: #00e5ff;
+  --board-bg: #0b0f1a;
 }
 
 @theme inline {
@@ -14,9 +15,12 @@
   --font-mono: var(--font-geist-mono);
 }
 
+html,
 body {
   background: var(--background);
   color: var(--foreground);
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 @keyframes notice-in {
@@ -34,7 +38,136 @@ body {
   animation: notice-in 200ms ease-out;
 }
 
+/* Directional light pulse flowing away from projector */
+@keyframes beam-flow {
+  from {
+    stroke-dashoffset: 36;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.beam-pulse-line {
+  animation: beam-flow 1.15s linear infinite;
+}
+
+@keyframes piece-pop {
+  0% {
+    opacity: 0.4;
+    transform: scale(0.68);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-piece-pop {
+  animation: piece-pop 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes clue-lock-ring {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(1.38);
+    opacity: 0;
+  }
+}
+
+.animate-clue-lock {
+  animation: clue-lock-ring 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes micro-shake {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  25% {
+    transform: translate3d(-1.5px, 1px, 0);
+  }
+  50% {
+    transform: translate3d(1.5px, -1px, 0);
+  }
+  75% {
+    transform: translate3d(-1px, -0.5px, 0);
+  }
+}
+
+.animate-micro-shake {
+  animation: micro-shake 130ms cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+@keyframes flare-pulse {
+  0%,
+  100% {
+    opacity: 0.85;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.animate-flare {
+  animation: flare-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes modal-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-modal-enter {
+  animation: modal-enter 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes diegetic-beacon {
+  0%,
+  100% {
+    box-shadow: inset 0 0 0 1.5px rgba(0, 229, 255, 0.6), 0 0 12px rgba(0, 229, 255, 0.25);
+  }
+  50% {
+    box-shadow: inset 0 0 0 2.5px rgba(0, 229, 255, 1), 0 0 22px rgba(0, 229, 255, 0.5);
+  }
+}
+
+.animate-diegetic-beacon {
+  animation: diegetic-beacon 1.6s ease-in-out infinite;
+}
+
+@keyframes particle-fly {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--tx), var(--ty)) scale(0.2);
+  }
+}
+
+.animate-particle {
+  animation: particle-fly 380ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .beam-pulse-line {
+    animation: none !important;
+  }
   *,
   *::before,
   *::after {

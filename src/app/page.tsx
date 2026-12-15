@@ -1,7 +1,15 @@
-export default function Home() {
-  return (
-    <main className="flex flex-1 items-center justify-center p-8">
-      <p className="text-slate-500">This app is being built.</p>
-    </main>
-  );
+import { ChromaLockApp } from "@/components/chroma/ChromaLockApp";
+import { getServerSession } from "@/lib/auth/server";
+
+export default async function Home() {
+  const session = await getServerSession();
+  const initialUser = session
+    ? {
+        id: session.user.id,
+        name: session.user.name,
+        email: session.user.email,
+      }
+    : null;
+
+  return <ChromaLockApp initialUser={initialUser} />;
 }

@@ -558,9 +558,6 @@ function BeamImpactOverlay({
         <filter id="impact-glow-blur" x="-100%" y="-100%" width="300%" height="300%">
           <feGaussianBlur stdDeviation="5" />
         </filter>
-        <filter id="shadow-cast-blur" x="-30%" y="-30%" width="160%" height="160%">
-          <feGaussianBlur stdDeviation="6" />
-        </filter>
       </defs>
 
       {beams.map((beam) => {
@@ -591,14 +588,6 @@ function BeamImpactOverlay({
             transform={`translate(${faceX}, ${faceY}) rotate(${angle})`}
             style={{ opacity: groupOpacity, transition: "opacity 180ms ease-out" }}
           >
-            {/* Subtle dark occlusion shadow behind the block on the far side */}
-            <polygon
-              points="76,-30 165,-38 165,38 76,30"
-              fill="#020617"
-              fillOpacity={0.34}
-              filter="url(#shadow-cast-blur)"
-            />
-
             {/* Backscatter light bloom bouncing off the lit front face of the block */}
             <ellipse
               cx={-8}

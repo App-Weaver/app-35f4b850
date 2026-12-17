@@ -59,6 +59,8 @@ test("mobile 390x844: interactive tutorial (3 steps), spare-block win, and Campa
   // Step 1: Place only 1 of 2 available blockers at (1,0) -> beam visibly impacts block, crystal ignites, and puzzle solves!
   await page.getByTestId("cell-1-0").click();
   await expect(page.locator('[data-testid^="beam-impact-"]')).toHaveCount(1);
+  // Impact overlay must not paint a dark shadow polygon over the adjacent solved target
+  await expect(page.locator('[data-testid^="beam-impact-"] polygon')).toHaveCount(0);
   await expect(page.getByTestId("clue-1-1").locator("[data-crystal-cut]")).toHaveAttribute(
     "data-crystal-lit",
     "true",

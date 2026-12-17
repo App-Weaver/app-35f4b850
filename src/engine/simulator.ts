@@ -14,8 +14,8 @@ import {
   getProjectorVector,
 } from "./types";
 
-const OPPOSED_STRAIGHT_OFFSET = 0.13;
-const OPPOSED_DIAG_OFFSET = 0.09;
+const OPPOSED_STRAIGHT_OFFSET = 0.16;
+const OPPOSED_DIAG_OFFSET = 0.13;
 
 function getRayStartCell(p: Projector, size: number): { r: number; c: number } {
   switch (p.edge) {
@@ -122,9 +122,10 @@ export function simulateBoard(
       const lineKey = getDiagonalLineKey(start.r, start.c, dx, dy);
       const dirs = diagDirsByLine.get(lineKey);
       if (dirs && dirs.has(`${-dx},${-dy}`)) {
+        // (-dy, dx) already points to opposite sides for opposing vectors (dx, dy) vs (-dx, -dy)
         laneOffset = dx > 0 ? -OPPOSED_DIAG_OFFSET : OPPOSED_DIAG_OFFSET;
-        ox = -dy * laneOffset;
-        oy = dx * laneOffset;
+        ox = -dy * OPPOSED_DIAG_OFFSET;
+        oy = dx * OPPOSED_DIAG_OFFSET;
       }
     }
 

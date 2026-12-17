@@ -413,13 +413,13 @@ function BeamSvgOverlay({
               x2={endX}
               y2={endY}
             >
-              <stop offset="0%" stopColor={info.hex} stopOpacity="0.62" />
-              <stop offset="18%" stopColor={info.hex} stopOpacity="0.44" />
-              <stop offset="85%" stopColor={info.hex} stopOpacity="0.34" />
+              <stop offset="0%" stopColor={info.hex} stopOpacity="0.92" />
+              <stop offset="18%" stopColor={info.hex} stopOpacity="0.72" />
+              <stop offset="85%" stopColor={info.hex} stopOpacity="0.58" />
               <stop
                 offset="100%"
                 stopColor={info.hex}
-                stopOpacity={beam.terminated ? "0.55" : "0.24"}
+                stopOpacity={beam.terminated ? "0.85" : "0.45"}
               />
             </linearGradient>
           );
@@ -451,9 +451,10 @@ function BeamSvgOverlay({
           focusedProjectorId !== null && focusedProjectorId !== beam.projectorId;
         const groupOpacity = isDimmed ? 0.1 : 1;
 
-        // Uniform-width collimated beam shaft (does not widen with distance)
-        const halfW = 16;
-        const coreHalfW = 7;
+        // Uniform-width collimated beam shaft (slightly sleeker for diagonal beams so opposite-corner lanes stay clearly separated)
+        const isDiagonal = dx !== 0 && dy !== 0;
+        const halfW = isDiagonal ? 11.5 : 15;
+        const coreHalfW = isDiagonal ? 4.8 : 6.5;
 
         return (
           <g
@@ -463,48 +464,48 @@ function BeamSvgOverlay({
           >
             {len > 1 && (
               <g transform={`translate(${x1}, ${y1}) rotate(${angle})`}>
-                {/* Layer 1: Restrained atmospheric scatter glow */}
+                {/* Layer 1: Vivid colored atmospheric scatter glow */}
                 <rect
                   x={0}
                   y={-(halfW + 6)}
                   width={len}
                   height={(halfW + 6) * 2}
                   fill={info.hex}
-                  fillOpacity={0.13}
+                  fillOpacity={0.28}
                   filter="url(#beam-volumetric-blur)"
                 />
 
-                {/* Layer 2: Uniform collimated light shaft */}
+                {/* Layer 2: Bright uniform collimated colored light shaft */}
                 <rect
                   x={0}
                   y={-halfW}
                   width={len}
                   height={halfW * 2}
                   fill={info.hex}
-                  fillOpacity={0.23}
+                  fillOpacity={0.44}
                   filter="url(#beam-soft-blur)"
                 />
 
-                {/* Layer 3: Soft inner core */}
+                {/* Layer 3: Crisp luminous inner core */}
                 <rect
                   x={0}
                   y={-coreHalfW}
                   width={len}
                   height={coreHalfW * 2}
                   fill="#FFFFFF"
-                  fillOpacity={0.15}
+                  fillOpacity={0.22}
                   filter="url(#beam-soft-blur)"
                 />
 
-                {/* Layer 4: Subtle drifting light-dust / directional photon stream */}
+                {/* Layer 4: Vivid colored centerline & drifting photon stream */}
                 <line
                   x1={0}
                   y1={0}
                   x2={len}
                   y2={0}
                   stroke={`url(#vol-beam-${beam.projectorId})`}
-                  strokeWidth={8}
-                  strokeOpacity={0.42}
+                  strokeWidth={isDiagonal ? 6.5 : 8.5}
+                  strokeOpacity={0.72}
                   strokeLinecap="butt"
                 />
                 <line
@@ -514,7 +515,7 @@ function BeamSvgOverlay({
                   y2={0}
                   stroke="#FFFFFF"
                   strokeWidth={2}
-                  strokeOpacity={0.32}
+                  strokeOpacity={0.42}
                   strokeDasharray="14 28"
                   strokeLinecap="round"
                   className="beam-pulse-line"
@@ -986,7 +987,6 @@ export function OpticalBoard({
                     onPointerLeave={cancelLongPress}
                     onPointerCancel={cancelLongPress}
                     aria-label={`Tile row ${r + 1} col ${c + 1}, ${pieceAttr}`}
-                    style={cellLightStyle}
                     className={`relative flex items-center justify-center border border-slate-800/70 transition-all duration-200 ${
                       pressedKey === key ? "scale-95 brightness-125" : ""
                     } ${

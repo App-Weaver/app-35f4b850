@@ -254,6 +254,9 @@ describe("Prism Master Mode (6x6, Diagonal Beams, UV Spectrum, New Items & Stack
     const brBeam = sim.beams.find((b) => b.projectorId === "br")!;
     expect(tlBeam.laneOffset).toBeLessThan(0);
     expect(brBeam.laneOffset).toBeGreaterThan(0);
+    // Verify opposite-corner diagonal rays are truly offset to opposite sides of the diagonal line
+    expect(tlBeam.x1 - tlBeam.y1).toBeLessThan(0);
+    expect(brBeam.x1 - brBeam.y1).toBeGreaterThan(0);
   });
 
   it("supports directional slits, UV filter, and stacking 2 items on one cell as a Dual-Pass gate", () => {

@@ -254,13 +254,13 @@ export function CrystalGem({
           strokeOpacity={isShadow && lit ? 0.9 : 0.85}
         />
 
-        {/* Layer 2: Soft outer neon plasma halo (ONLY visible when lit, never for Shadow!) */}
+        {/* Layer 2: Bright vivid outer neon plasma halo (ONLY visible when lit, never for Shadow!) */}
         {lit && !isShadow && (
           <NeonTubeGeometry
             cut={cut}
             stroke={tubeStroke}
-            strokeWidth={7.8}
-            strokeOpacity={0.62}
+            strokeWidth={9}
+            strokeOpacity={0.85}
             filter={`url(#${blurId})`}
           />
         )}

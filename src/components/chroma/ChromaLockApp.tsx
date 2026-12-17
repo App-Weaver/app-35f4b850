@@ -24,6 +24,7 @@ import {
   generatePuzzle,
   getLocalIsoDate,
 } from "@/engine/generator";
+import { MASTER_LEVELS, generateMasterPuzzle } from "@/engine/master";
 import { simulateBoard } from "@/engine/simulator";
 import { getClueDeltaText, getSmartHint } from "@/engine/solver";
 import { TUTORIAL_STEPS, getTutorialStep } from "@/engine/tutorial";
@@ -31,6 +32,7 @@ import {
   COLOR_INFO,
   PIECE_LABELS,
   PLACEABLE_PIECES,
+  type CellEntry,
   type Difficulty,
   type PieceType,
   type PlaceablePiece,
@@ -39,6 +41,10 @@ import {
   type SmartHint,
   type ToolType,
   cellKey,
+  getCellPlaceables,
+  getInventoryCount,
+  isStackablePiece,
+  normalizeCellEntry,
 } from "@/engine/types";
 import {
   playClueLockHum,
@@ -83,7 +89,7 @@ interface ChromaLockAppProps {
 
 function defaultToolForSpec(spec: PuzzleSpec): ToolType {
   for (const p of PLACEABLE_PIECES) {
-    if (spec.inventory[p] > 0) return p;
+    if (getInventoryCount(spec.inventory, p) > 0) return p;
   }
   return "blocker";
 }
@@ -145,15 +151,26 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
           restoredSpec = getTutorialStep(saved.levelNumber).spec;
         } else if (saved.mode === "campaign" && saved.levelNumber) {
           restoredSpec = getCampaignLevel(saved.levelNumber);
+        } else if (saved.mode === "master") {
+          if (saved.levelNumber) {
+            restoredSpec =
+              MASTER_LEVELS.find((l) => l.levelNumber === saved.levelNumber) ??
+              MASTER_LEVELS[0];
+          } else if (saved.seed) {
+            restoredSpec = generateMasterPuzzle(saved.seed);
+          }
         } else if (saved.mode === "daily" && saved.seed) {
           const datePart = saved.seed.replace("chroma-daily-", "");
           restoredSpec = generateDailyPuzzle(datePart);
         } else if (saved.mode === "endless" && saved.seed) {
-          restoredSpec = generatePuzzle({
-            difficulty: saved.difficulty,
-            seed: saved.seed,
-            mode: "endless",
-          });
+          restoredSpec =
+            saved.difficulty === "master"
+              ? generateMasterPuzzle(saved.seed)
+              : generatePuzzle({
+                  difficulty: saved.difficulty,
+                  seed: saved.seed,
+                  mode: "endless",
+                });
         }
         if (restoredSpec && restoredSpec.id === saved.puzzleId) {
           setSpec(restoredSpec);
@@ -263,8 +280,14 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
         setProgress((prev) => {
           const next: PlayerProgress = {
             campaignCompleted: [...prev.campaignCompleted],
+            masterCompleted: [...(prev.masterCompleted ?? [])],
             dailyCompletions: { ...prev.dailyCompletions },
-            endlessSolved: { ...prev.endlessSolved },
+            endlessSolved: {
+              easy: prev.endlessSolved.easy,
+              medium: prev.endlessSolved.medium,
+              hard: prev.endlessSolved.hard,
+              master: prev.endlessSolved.master ?? 0,
+            },
             totalSolved: prev.totalSolved,
             updatedAt: new Date().toISOString(),
           };
@@ -274,6 +297,13 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
               next.campaignCompleted.push(spec.levelNumber);
               next.campaignCompleted.sort((a, b) => a - b);
             }
+          } else if (spec.mode === "master" && spec.levelNumber) {
+            if (!next.masterCompleted!.includes(spec.levelNumber)) {
+              next.masterCompleted!.push(spec.levelNumber);
+              next.masterCompleted!.sort((a, b) => a - b);
+            }
+          } else if (spec.mode === "master") {
+            next.endlessSolved.master = (next.endlessSolved.master ?? 0) + 1;
           } else if (spec.mode === "daily") {
             const existing = next.dailyCompletions[dailyDate];
             if (!existing || nextMoves < existing.moves) {
@@ -286,7 +316,11 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
               };
             }
           } else if (spec.mode === "endless") {
-            next.endlessSolved[spec.difficulty] += 1;
+            if (spec.difficulty === "master") {
+              next.endlessSolved.master = (next.endlessSolved.master ?? 0) + 1;
+            } else {
+              next.endlessSolved[spec.difficulty] += 1;
+            }
           }
 
           next.totalSolved = computeTotalSolved(next);
@@ -360,51 +394,93 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
     [loadPuzzle],
   );
 
+  const handleSelectMaster = useCallback(
+    (levelNumber: number) => {
+      const lvl =
+        MASTER_LEVELS.find((l) => l.levelNumber === levelNumber) ?? MASTER_LEVELS[0];
+      loadPuzzle(lvl);
+    },
+    [loadPuzzle],
+  );
+
+  const handleSelectMasterEndless = useCallback(() => {
+    const seed = `m-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    loadPuzzle(generateMasterPuzzle(seed));
+  }, [loadPuzzle]);
+
   const handleSelectDaily = useCallback(() => {
     loadPuzzle(generateDailyPuzzle(dailyDate));
   }, [dailyDate, loadPuzzle]);
 
   const handleSelectEndless = useCallback(
     (difficulty: Difficulty) => {
+      if (difficulty === "master") {
+        handleSelectMasterEndless();
+        return;
+      }
       loadPuzzle(generatePuzzle({ difficulty, mode: "endless" }));
     },
-    [loadPuzzle],
+    [loadPuzzle, handleSelectMasterEndless],
   );
 
   const handleTileTap = useCallback(
     (row: number, col: number) => {
       const key = cellKey(row, col);
-      const current = placements[key] ?? "empty";
-      let nextPiece: PieceType = "empty";
+      const currentEntry = placements[key];
+      const currentPlaceables = getCellPlaceables(currentEntry);
+      let nextEntry: CellEntry | undefined = undefined;
+      let placedPiece: PlaceablePiece | null = null;
 
       if (activeTool === "eraser") {
-        if (current === "empty") return;
-        nextPiece = "empty";
+        if (!currentEntry || currentEntry === "empty") return;
+        nextEntry = undefined;
       } else if (activeTool === "safe") {
-        nextPiece = current === "safe" ? "empty" : "safe";
+        nextEntry = currentEntry === "safe" ? undefined : "safe";
       } else {
-        // Placeable piece tool (blocker or filter)
-        if (current === activeTool) {
-          // Tapping same piece toggles it off
-          nextPiece = "empty";
+        // Placeable piece tool (blocker, filter, or directional slit)
+        const alreadyHasTool = currentPlaceables.includes(activeTool);
+
+        if (alreadyHasTool) {
+          // Tapping with an item already on the tile pops that item off the cell/stack
+          const remainingOnCell = currentPlaceables.filter((p) => p !== activeTool);
+          nextEntry = normalizeCellEntry(remainingOnCell);
         } else {
           // Check inventory budget before placing
           const remaining =
-            spec.inventory[activeTool] - simulation.inventoryUsed[activeTool];
+            getInventoryCount(spec.inventory, activeTool) -
+            simulation.inventoryUsed[activeTool];
           if (remaining <= 0) {
             playErrorBuzz(muted);
             setShakeKey((k) => k + 1);
             return;
           }
-          nextPiece = activeTool;
+
+          // Stack up to 2 compatible items on one cell when allowStacking is enabled!
+          if (
+            spec.allowStacking &&
+            isStackablePiece(activeTool) &&
+            currentPlaceables.length === 1 &&
+            isStackablePiece(currentPlaceables[0])
+          ) {
+            nextEntry = [currentPlaceables[0], activeTool];
+            placedPiece = activeTool;
+          } else if (spec.allowStacking && currentPlaceables.length >= 2) {
+            // Stack full (max 2) — buzz gently so player pops or clears first
+            playErrorBuzz(muted);
+            setShakeKey((k) => k + 1);
+            return;
+          } else {
+            nextEntry = activeTool;
+            placedPiece = activeTool;
+          }
         }
       }
 
       const nextPlacements: PlacementMap = { ...placements };
-      if (nextPiece === "empty") {
+      if (!nextEntry || nextEntry === "empty") {
         delete nextPlacements[key];
       } else {
-        nextPlacements[key] = nextPiece;
+        nextPlacements[key] = nextEntry;
       }
       const nextMoves = moves + 1;
 
@@ -415,17 +491,17 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
       setHintStage(0);
       setAiTip(null);
 
-      if (nextPiece === "empty" || nextPiece === "safe") {
+      if (!placedPiece) {
         playEraseTick(muted);
       } else {
-        playPlaceClick(muted, nextPiece !== "blocker");
+        playPlaceClick(muted, placedPiece !== "blocker");
         setShakeKey((k) => k + 1);
         burstCounterRef.current += 1;
         setRecentBurst({
           id: burstCounterRef.current,
           row,
           col,
-          color: PIECE_LABELS[nextPiece].colorHex,
+          color: PIECE_LABELS[placedPiece].colorHex,
         });
       }
 
@@ -437,6 +513,7 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
       moves,
       hintsUsed,
       spec.inventory,
+      spec.allowStacking,
       simulation.inventoryUsed,
       muted,
       evaluateBoardOutcome,
@@ -545,9 +622,11 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
     setAiLoading(true);
     setAiTip(null);
 
-    const remParts = PLACEABLE_PIECES.filter((p) => spec.inventory[p] > 0).map(
+    const remParts = PLACEABLE_PIECES.filter(
+      (p) => getInventoryCount(spec.inventory, p) > 0,
+    ).map(
       (p) =>
-        `${spec.inventory[p] - simulation.inventoryUsed[p]} ${PIECE_LABELS[p].name}`,
+        `${getInventoryCount(spec.inventory, p) - simulation.inventoryUsed[p]} ${PIECE_LABELS[p].name}`,
     );
 
     try {
@@ -579,19 +658,39 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
   const winPrimaryAction = useCallback(() => {
     if (spec.mode === "campaign" && spec.levelNumber && spec.levelNumber < 8) {
       handleSelectCampaign(spec.levelNumber + 1);
+    } else if (
+      spec.mode === "master" &&
+      spec.levelNumber &&
+      spec.levelNumber < MASTER_LEVELS.length
+    ) {
+      handleSelectMaster(spec.levelNumber + 1);
+    } else if (spec.mode === "master") {
+      handleSelectMasterEndless();
     } else if (spec.mode === "endless") {
       handleSelectEndless(spec.difficulty);
     } else {
       handleSelectEndless("medium");
     }
-  }, [spec, handleSelectCampaign, handleSelectEndless]);
+  }, [
+    spec,
+    handleSelectCampaign,
+    handleSelectMaster,
+    handleSelectMasterEndless,
+    handleSelectEndless,
+  ]);
 
   const winPrimaryLabel =
     spec.mode === "campaign" && spec.levelNumber && spec.levelNumber < 8
       ? `Next: Level ${spec.levelNumber + 1}`
-      : spec.mode === "endless"
-        ? "Play Again"
-        : "Play Endless 5×5";
+      : spec.mode === "master" &&
+          spec.levelNumber &&
+          spec.levelNumber < MASTER_LEVELS.length
+        ? `Next: Master ${spec.levelNumber + 1}`
+        : spec.mode === "master"
+          ? "Next Master 6×6"
+          : spec.mode === "endless"
+            ? "Play Again"
+            : "Play Endless 5×5";
 
   const selectedClueStatus = useMemo(() => {
     if (!selectedClue) return null;
@@ -606,7 +705,7 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
   const totalClues = simulation.clueStatus.length;
 
   const availablePlaceables: PlaceablePiece[] = useMemo(
-    () => PLACEABLE_PIECES.filter((p) => spec.inventory[p] > 0),
+    () => PLACEABLE_PIECES.filter((p) => getInventoryCount(spec.inventory, p) > 0),
     [spec.inventory],
   );
 
@@ -651,7 +750,11 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
           className="flex min-h-[38px] max-w-[54%] items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/90 px-2.5 py-1 text-left transition hover:border-cyan-400/60 active:scale-[0.98]"
         >
           <span
-            className="h-2.5 w-2.5 shrink-0 rounded-full bg-cyan-400 shadow-[0_0_8px_#00E5FF]"
+            className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+              spec.mode === "master"
+                ? "bg-violet-400 shadow-[0_0_8px_#A855F7]"
+                : "bg-cyan-400 shadow-[0_0_8px_#00E5FF]"
+            }`}
             aria-hidden="true"
           />
           <div className="min-w-0">
@@ -660,9 +763,13 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
                 ? `Tutorial ${spec.levelNumber ?? 1}/${TUTORIAL_STEPS.length}`
                 : spec.mode === "campaign"
                   ? `L${spec.levelNumber} · ${spec.title}`
-                  : spec.mode === "daily"
-                    ? "Daily Lock"
-                    : `${spec.difficulty[0].toUpperCase()}${spec.difficulty.slice(1)} Lock`}
+                  : spec.mode === "master"
+                    ? spec.levelNumber
+                      ? `M${spec.levelNumber} · ${spec.title}`
+                      : "Prism Master 6×6"
+                    : spec.mode === "daily"
+                      ? "Daily Lock"
+                      : `${spec.difficulty[0].toUpperCase()}${spec.difficulty.slice(1)} Lock`}
             </div>
           </div>
           <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
@@ -896,7 +1003,9 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
                 ? "Beam spotlighted · Tap projector to clear"
                 : beaconCell
                   ? "Tap the glowing tile to block Magenta"
-                  : "Tap any clue to inspect mix"}
+                  : spec.allowStacking
+                    ? "Stacking ON · Tap a tile with 2nd item (max 2)"
+                    : "Tap any clue to inspect mix"}
             </span>
           </div>
         )}
@@ -927,10 +1036,12 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
       <footer className="shrink-0 border-t border-slate-800/80 bg-[#0B0F1A]/95 px-3 pt-2 pb-[max(0.65rem,env(safe-area-inset-bottom))] backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-md flex-col gap-2">
           {/* Tool Palette */}
-          <div className="flex items-center justify-center gap-1.5">
+          <div className="flex items-center justify-center gap-1.5 overflow-x-auto">
             {availablePlaceables.map((piece) => {
               const info = PIECE_LABELS[piece];
-              const remaining = spec.inventory[piece] - simulation.inventoryUsed[piece];
+              const remaining =
+                getInventoryCount(spec.inventory, piece) -
+                simulation.inventoryUsed[piece];
               const isSelected = activeTool === piece;
               const isTutorialTargetTool =
                 tutorialNeedsToolSelect && activeTutorialStep?.requiredTool === piece;
@@ -1058,6 +1169,8 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
           dailyDate={dailyDate}
           onSelectTutorial={() => handleSelectTutorial(1)}
           onSelectCampaign={handleSelectCampaign}
+          onSelectMaster={handleSelectMaster}
+          onSelectMasterEndless={handleSelectMasterEndless}
           onSelectDaily={handleSelectDaily}
           onSelectEndless={handleSelectEndless}
           onClose={() => setShowModes(false)}

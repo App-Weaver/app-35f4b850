@@ -3,15 +3,19 @@
 import React, { useRef, useState } from "react";
 import {
   COLOR_INFO,
+  PIECE_LABELS,
   type BeamSegment,
+  type CellEntry,
   type ColorMask,
-  type PieceType,
+  type PlaceablePiece,
   type PlacementMap,
   type Projector,
   type PuzzleSpec,
   type SimulationResult,
   type SmartHint,
   cellKey,
+  getCellPlaceables,
+  getProjectorVector,
 } from "@/engine/types";
 
 export interface BurstParticle {
@@ -43,17 +47,23 @@ function ColorJewel({
   mask,
   satisfied,
   symbolsMode,
-  compact,
+  size,
 }: {
   mask: ColorMask;
   satisfied: boolean;
   symbolsMode: boolean;
-  compact?: boolean;
+  size: 4 | 5 | 6;
 }) {
   const info = COLOR_INFO[mask];
   const isObsidian = mask === 7;
+  const isSupernova = mask === 15;
   const isShadow = mask === 0;
-  const sizeClass = compact ? "h-7 w-7 text-[10px]" : "h-8 w-8 sm:h-9 sm:w-9 text-[11px]";
+  const sizeClass =
+    size === 6
+      ? "h-6 w-6 text-[9px]"
+      : size === 5
+        ? "h-7 w-7 text-[10px]"
+        : "h-8 w-8 sm:h-9 sm:w-9 text-[11px]";
 
   return (
     <div className="relative flex items-center justify-center">
@@ -65,29 +75,36 @@ function ColorJewel({
             : "ring-1 ring-white/20"
         }`}
         style={
-          isObsidian
+          isSupernova
             ? {
                 background:
-                  "radial-gradient(circle at 32% 30%, #334155 0%, #0f172a 55%, #020617 100%)",
+                  "conic-gradient(from 0deg, #00E5FF, #FF2A85, #FFE600, #A855F7, #00E5FF)",
                 boxShadow:
-                  "0 0 0 2px #F8FAFC, 0 0 12px rgba(248, 250, 252, 0.6), inset 0 1px 4px rgba(255,255,255,0.45)",
+                  "0 0 0 2px #FFFFFF, 0 0 16px rgba(168, 85, 247, 0.85), inset 0 0 6px #020617",
               }
-            : isShadow
+            : isObsidian
               ? {
                   background:
-                    "radial-gradient(circle at 50% 50%, #0f172a 0%, #020617 100%)",
+                    "radial-gradient(circle at 32% 30%, #334155 0%, #0f172a 55%, #020617 100%)",
                   boxShadow:
-                    "inset 0 2px 6px rgba(0,0,0,0.9), 0 0 0 1.5px rgba(148,163,184,0.45)",
+                    "0 0 0 2px #F8FAFC, 0 0 12px rgba(248, 250, 252, 0.6), inset 0 1px 4px rgba(255,255,255,0.45)",
                 }
-              : {
-                  background: `radial-gradient(circle at 32% 28%, #ffffffcc 0%, ${info.hex} 38%, ${info.hex}cc 100%)`,
-                  boxShadow: `0 0 14px ${info.glow}, inset 0 1px 3px rgba(255,255,255,0.5)`,
-                }
+              : isShadow
+                ? {
+                    background:
+                      "radial-gradient(circle at 50% 50%, #0f172a 0%, #020617 100%)",
+                    boxShadow:
+                      "inset 0 2px 6px rgba(0,0,0,0.9), 0 0 0 1.5px rgba(148,163,184,0.45)",
+                  }
+                : {
+                    background: `radial-gradient(circle at 32% 28%, #ffffffcc 0%, ${info.hex} 38%, ${info.hex}cc 100%)`,
+                    boxShadow: `0 0 14px ${info.glow}, inset 0 1px 3px rgba(255,255,255,0.5)`,
+                  }
         }
       >
-        {(symbolsMode || isShadow || isObsidian) && (
+        {(symbolsMode || isShadow || isObsidian || isSupernova) && (
           <span
-            className="leading-none tracking-tighter select-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"
+            className="leading-none tracking-tighter select-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
             style={{
               color:
                 mask === 4 || mask === 1
@@ -95,7 +112,14 @@ function ColorJewel({
                   : isShadow
                     ? "#94A3B8"
                     : "#FFFFFF",
-              fontSize: info.symbol.length >= 3 ? "9px" : info.symbol.length === 2 ? "10px" : "12px",
+              fontSize:
+                info.symbol.length >= 4
+                  ? "7px"
+                  : info.symbol.length === 3
+                    ? "8px"
+                    : info.symbol.length === 2
+                      ? "9px"
+                      : "11px",
             }}
           >
             {info.symbol}
@@ -116,14 +140,88 @@ function ColorJewel({
   );
 }
 
-function PieceVisual({
+function SinglePieceGlyph({
   piece,
   symbolsMode,
+  compact,
 }: {
-  piece: PieceType;
+  piece: PlaceablePiece;
   symbolsMode: boolean;
+  compact?: boolean;
 }) {
-  if (piece === "safe") {
+  if (piece === "blocker") {
+    return (
+      <div className="animate-piece-pop relative flex h-[76%] w-[76%] items-center justify-center rounded-lg border border-slate-400/50 bg-gradient-to-br from-slate-600 via-slate-800 to-slate-950 shadow-[0_4px_12px_rgba(0,0,0,0.7),inset_0_1px_1px_rgba(255,255,255,0.28)]">
+        <div className="h-[46%] w-[46%] rounded-[4px] border border-slate-500/40 bg-slate-900/90 shadow-inner" />
+        <span className="pointer-events-none absolute inset-x-1.5 top-1 h-[1.5px] rounded-full bg-white/25" />
+      </div>
+    );
+  }
+
+  if (piece === "slit_h" || piece === "slit_v" || piece === "slit_diag") {
+    const info = PIECE_LABELS[piece];
+    return (
+      <div
+        className="animate-piece-pop relative flex h-[78%] w-[78%] items-center justify-center rounded-lg border-2 bg-slate-950/80 shadow-lg"
+        style={{
+          borderColor: info.colorHex,
+          boxShadow: `0 0 10px ${info.colorHex}66, inset 0 0 8px ${info.colorHex}33`,
+        }}
+      >
+        <span
+          className={`font-black leading-none select-none ${compact ? "text-xs" : "text-sm"}`}
+          style={{ color: info.colorHex }}
+        >
+          {info.symbol}
+        </span>
+      </div>
+    );
+  }
+
+  const colorMask =
+    piece === "filter_c" ? 1 : piece === "filter_m" ? 2 : piece === "filter_y" ? 4 : 8;
+  const info = COLOR_INFO[colorMask];
+  return (
+    <div
+      className="animate-piece-pop relative flex h-[78%] w-[78%] items-center justify-center rounded-lg border-2 bg-slate-950/75 shadow-lg backdrop-blur-[1px]"
+      style={{
+        borderColor: info.hex,
+        boxShadow: `0 0 12px ${info.glow}, inset 0 0 10px ${info.glow}`,
+      }}
+    >
+      {/* Cross optical pass slit */}
+      <div
+        className="pointer-events-none absolute inset-x-1.5 h-[2.5px] rounded-full opacity-75"
+        style={{ backgroundColor: info.hex }}
+      />
+      <div
+        className="pointer-events-none absolute inset-y-1.5 w-[2.5px] rounded-full opacity-75"
+        style={{ backgroundColor: info.hex }}
+      />
+      <span
+        className={`relative z-10 flex items-center justify-center rounded-full bg-slate-950/90 font-black ${
+          compact ? "h-4 w-4 text-[9px]" : "h-5 w-5 text-[11px]"
+        }`}
+        style={{ color: info.hex }}
+      >
+        {symbolsMode ? info.symbol : colorMask === 8 ? "V" : info.name[0]}
+      </span>
+    </div>
+  );
+}
+
+function PieceVisual({
+  entry,
+  symbolsMode,
+  compact,
+}: {
+  entry: CellEntry | undefined;
+  symbolsMode: boolean;
+  compact?: boolean;
+}) {
+  if (!entry || entry === "empty") return null;
+
+  if (entry === "safe") {
     return (
       <span
         aria-label="Safe empty mark"
@@ -134,46 +232,54 @@ function PieceVisual({
     );
   }
 
-  if (piece === "blocker") {
+  const placeables = getCellPlaceables(entry);
+  if (placeables.length === 0) return null;
+
+  if (placeables.length === 1) {
     return (
-      <div className="animate-piece-pop relative flex h-[76%] w-[76%] items-center justify-center rounded-lg border border-slate-400/50 bg-gradient-to-br from-slate-600 via-slate-800 to-slate-950 shadow-[0_4px_12px_rgba(0,0,0,0.7),inset_0_1px_1px_rgba(255,255,255,0.28)]">
-        <div className="h-[46%] w-[46%] rounded-[4px] border border-slate-500/40 bg-slate-900/90 shadow-inner" />
-        <span className="pointer-events-none absolute inset-x-1.5 top-1 h-[1.5px] rounded-full bg-white/25" />
-      </div>
+      <SinglePieceGlyph
+        piece={placeables[0]}
+        symbolsMode={symbolsMode}
+        compact={compact}
+      />
     );
   }
 
-  if (piece === "filter_c" || piece === "filter_m" || piece === "filter_y") {
-    const colorMask = piece === "filter_c" ? 1 : piece === "filter_m" ? 2 : 4;
-    const info = COLOR_INFO[colorMask];
-    return (
-      <div
-        className="animate-piece-pop relative flex h-[78%] w-[78%] items-center justify-center rounded-lg border-2 bg-slate-950/75 shadow-lg backdrop-blur-[1px]"
-        style={{
-          borderColor: info.hex,
-          boxShadow: `0 0 12px ${info.glow}, inset 0 0 10px ${info.glow}`,
-        }}
-      >
-        {/* Cross optical pass slit */}
-        <div
-          className="pointer-events-none absolute inset-x-1.5 h-[3px] rounded-full opacity-75"
-          style={{ backgroundColor: info.hex }}
-        />
-        <div
-          className="pointer-events-none absolute inset-y-1.5 w-[3px] rounded-full opacity-75"
-          style={{ backgroundColor: info.hex }}
-        />
+  // Stacked 2-item Dual-Pass Gate visual
+  const first = PIECE_LABELS[placeables[0]];
+  const second = PIECE_LABELS[placeables[1]];
+
+  return (
+    <div
+      className="animate-piece-pop relative flex h-[84%] w-[84%] items-center justify-center rounded-lg p-[2px] shadow-lg"
+      style={{
+        background: `linear-gradient(135deg, ${first.colorHex} 0%, ${second.colorHex} 100%)`,
+        boxShadow: `0 0 14px ${first.colorHex}66, 0 0 14px ${second.colorHex}66`,
+      }}
+    >
+      <div className="flex h-full w-full items-center justify-center gap-0.5 rounded-[6px] bg-slate-950/90 px-0.5">
         <span
-          className="relative z-10 flex h-5 w-5 items-center justify-center rounded-full bg-slate-950/90 text-[11px] font-black"
-          style={{ color: info.hex }}
+          className="text-[10px] font-black leading-none"
+          style={{ color: first.colorHex }}
         >
-          {symbolsMode ? info.symbol : info.name[0]}
+          {first.symbol}
+        </span>
+        <span className="text-[8px] font-bold text-slate-500">+</span>
+        <span
+          className="text-[10px] font-black leading-none"
+          style={{ color: second.colorHex }}
+        >
+          {second.symbol}
         </span>
       </div>
-    );
-  }
-
-  return null;
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-1.5 -right-1.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-violet-400 px-0.5 text-[8px] font-black text-slate-950 shadow"
+      >
+        ×{placeables.length}
+      </span>
+    </div>
+  );
 }
 
 function ProjectorButton({
@@ -181,23 +287,34 @@ function ProjectorButton({
   focused,
   dimmed,
   symbolsMode,
+  compact,
   onTap,
 }: {
   projector: Projector;
   focused: boolean;
   dimmed: boolean;
   symbolsMode: boolean;
+  compact?: boolean;
   onTap: () => void;
 }) {
   const info = COLOR_INFO[projector.color];
+  const { dx, dy } = getProjectorVector(projector);
   const arrow =
-    projector.edge === "top"
-      ? "↓"
-      : projector.edge === "bottom"
-        ? "↑"
-        : projector.edge === "left"
-          ? "→"
-          : "←";
+    dx === 1 && dy === 1
+      ? "↘"
+      : dx === -1 && dy === 1
+        ? "↙"
+        : dx === 1 && dy === -1
+          ? "↗"
+          : dx === -1 && dy === -1
+            ? "↖"
+            : dy === 1
+              ? "↓"
+              : dy === -1
+                ? "↑"
+                : dx === 1
+                  ? "→"
+                  : "←";
 
   return (
     <button
@@ -205,7 +322,9 @@ function ProjectorButton({
       onClick={onTap}
       aria-label={`${info.name} projector on ${projector.edge} ${projector.index + 1}`}
       aria-pressed={focused}
-      className={`group relative flex h-full w-full min-h-[34px] min-w-[34px] items-center justify-center rounded-lg border transition-all duration-150 active:scale-90 ${
+      className={`group relative flex h-full w-full items-center justify-center rounded-lg border transition-all duration-150 active:scale-90 ${
+        compact ? "min-h-[28px] min-w-[28px]" : "min-h-[34px] min-w-[34px]"
+      } ${
         focused
           ? "scale-105 border-white bg-slate-800/95"
           : "border-slate-700/80 bg-slate-900/90 hover:border-slate-500"
@@ -218,10 +337,12 @@ function ProjectorButton({
       }}
     >
       <span
-        className="flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-black shadow-inner"
+        className={`flex items-center justify-center rounded-full font-black shadow-inner ${
+          compact ? "h-5 w-5 text-[10px]" : "h-6 w-6 text-[11px]"
+        }`}
         style={{
           backgroundColor: info.hex,
-          color: projector.color === 2 ? "#FFFFFF" : "#020617",
+          color: projector.color === 2 || projector.color === 8 ? "#FFFFFF" : "#020617",
         }}
       >
         {symbolsMode ? info.symbol : arrow}
@@ -261,7 +382,7 @@ function BeamSvgOverlay({
       {/* Layer 0: Intersection radial glows where multiple colors mix on a cell */}
       {cellMasks.map((row, r) =>
         row.map((mask, c) => {
-          if (mask === 0 || mask === 1 || mask === 2 || mask === 4) return null;
+          if (mask === 0 || mask === 1 || mask === 2 || mask === 4 || mask === 8) return null;
           const info = COLOR_INFO[mask];
           const cx = c * 100 + 50;
           const cy = r * 100 + 50;
@@ -271,8 +392,8 @@ function BeamSvgOverlay({
               cx={cx}
               cy={cy}
               r={34}
-              fill={mask === 7 ? "#E2E8F0" : info.hex}
-              opacity={focusedProjectorId ? 0.08 : mask === 7 ? 0.16 : 0.22}
+              fill={mask === 7 || mask === 15 ? "#E2E8F0" : info.hex}
+              opacity={focusedProjectorId ? 0.08 : mask === 7 || mask === 15 ? 0.18 : 0.22}
               filter="url(#beam-ambient-blur)"
             />
           );
@@ -362,27 +483,16 @@ function BeamSvgOverlay({
                   opacity={0.75}
                   filter="url(#flare-blur)"
                 />
-                {beam.edge === "left" || beam.edge === "right" ? (
-                  <line
-                    x1={beam.impactPoint.x * 100}
-                    y1={beam.impactPoint.y * 100 - 15}
-                    x2={beam.impactPoint.x * 100}
-                    y2={beam.impactPoint.y * 100 + 15}
-                    stroke="#FFFFFF"
-                    strokeWidth={3.5}
-                    strokeLinecap="round"
-                  />
-                ) : (
-                  <line
-                    x1={beam.impactPoint.x * 100 - 15}
-                    y1={beam.impactPoint.y * 100}
-                    x2={beam.impactPoint.x * 100 + 15}
-                    y2={beam.impactPoint.y * 100}
-                    stroke="#FFFFFF"
-                    strokeWidth={3.5}
-                    strokeLinecap="round"
-                  />
-                )}
+                <line
+                  x1={0}
+                  y1={-15}
+                  x2={0}
+                  y2={15}
+                  stroke="#FFFFFF"
+                  strokeWidth={3.5}
+                  strokeLinecap="round"
+                  transform={`translate(${beam.impactPoint.x * 100}, ${beam.impactPoint.y * 100}) rotate(${angle})`}
+                />
                 <circle
                   cx={beam.impactPoint.x * 100}
                   cy={beam.impactPoint.y * 100}
@@ -461,8 +571,14 @@ export function OpticalBoard({
   };
 
   // Track size: compact outer emitter track + square interior board
-  const trackCols = `36px repeat(${size}, minmax(0, 1fr)) 36px`;
-  const trackRows = `36px repeat(${size}, minmax(0, 1fr)) 36px`;
+  const edgeTrackPx = size === 6 ? "30px" : "36px";
+  const trackCols = `${edgeTrackPx} repeat(${size}, minmax(0, 1fr)) ${edgeTrackPx}`;
+  const trackRows = `${edgeTrackPx} repeat(${size}, minmax(0, 1fr)) ${edgeTrackPx}`;
+  const isCompact = size === 6;
+  const tlProj = projectorBySlot.get("tl-0");
+  const trProj = projectorBySlot.get("tr-0");
+  const blProj = projectorBySlot.get("bl-0");
+  const brProj = projectorBySlot.get("br-0");
 
   return (
     <div
@@ -479,8 +595,21 @@ export function OpticalBoard({
           gridTemplateRows: trackRows,
         }}
       >
-        {/* Top-left corner */}
-        <div aria-hidden="true" />
+        {/* Top-left corner (supports diagonal TL projector) */}
+        <div className="flex items-center justify-center">
+          {tlProj ? (
+            <ProjectorButton
+              projector={tlProj}
+              focused={focusedProjectorId === tlProj.id}
+              dimmed={focusedProjectorId !== null && focusedProjectorId !== tlProj.id}
+              symbolsMode={symbolsMode}
+              compact={isCompact}
+              onTap={() => onProjectorTap(tlProj.id)}
+            />
+          ) : (
+            <div aria-hidden="true" />
+          )}
+        </div>
 
         {/* Top emitter track */}
         {Array.from({ length: size }, (_, c) => {
@@ -493,6 +622,7 @@ export function OpticalBoard({
                   focused={focusedProjectorId === p.id}
                   dimmed={focusedProjectorId !== null && focusedProjectorId !== p.id}
                   symbolsMode={symbolsMode}
+                  compact={isCompact}
                   onTap={() => onProjectorTap(p.id)}
                 />
               ) : (
@@ -502,8 +632,21 @@ export function OpticalBoard({
           );
         })}
 
-        {/* Top-right corner */}
-        <div aria-hidden="true" />
+        {/* Top-right corner (supports diagonal TR projector) */}
+        <div className="flex items-center justify-center">
+          {trProj ? (
+            <ProjectorButton
+              projector={trProj}
+              focused={focusedProjectorId === trProj.id}
+              dimmed={focusedProjectorId !== null && focusedProjectorId !== trProj.id}
+              symbolsMode={symbolsMode}
+              compact={isCompact}
+              onTap={() => onProjectorTap(trProj.id)}
+            />
+          ) : (
+            <div aria-hidden="true" />
+          )}
+        </div>
 
         {/* Left emitter track */}
         {Array.from({ length: size }, (_, r) => {
@@ -520,6 +663,7 @@ export function OpticalBoard({
                   focused={focusedProjectorId === p.id}
                   dimmed={focusedProjectorId !== null && focusedProjectorId !== p.id}
                   symbolsMode={symbolsMode}
+                  compact={isCompact}
                   onTap={() => onProjectorTap(p.id)}
                 />
               ) : (
@@ -557,7 +701,14 @@ export function OpticalBoard({
               Array.from({ length: size }, (_, c) => {
                 const key = cellKey(r, c);
                 const clue = clueMap.get(key);
-                const piece = placements[key] ?? "empty";
+                const entry = placements[key];
+                const placeables = getCellPlaceables(entry);
+                const pieceAttr =
+                  entry === "safe"
+                    ? "safe"
+                    : placeables.length > 0
+                      ? placeables.join("+")
+                      : "empty";
                 const isSelectedClue =
                   selectedClue?.row === r && selectedClue?.col === c;
                 const isInspectorCrosshair =
@@ -571,7 +722,7 @@ export function OpticalBoard({
                   beaconCell !== null &&
                   beaconCell.row === r &&
                   beaconCell.col === c &&
-                  piece === "empty";
+                  pieceAttr === "empty";
                 const hasBurst =
                   recentBurst !== null &&
                   recentBurst.row === r &&
@@ -598,7 +749,7 @@ export function OpticalBoard({
                         mask={clue.target}
                         satisfied={clue.satisfied}
                         symbolsMode={symbolsMode}
-                        compact={size === 5}
+                        size={size}
                       />
                     </button>
                   );
@@ -609,7 +760,8 @@ export function OpticalBoard({
                     key={key}
                     type="button"
                     data-testid={`cell-${r}-${c}`}
-                    data-piece={piece}
+                    data-piece={pieceAttr}
+                    data-stack-count={placeables.length}
                     onClick={() => {
                       if (longPressTriggered.current) {
                         longPressTriggered.current = false;
@@ -625,7 +777,7 @@ export function OpticalBoard({
                     onPointerUp={cancelLongPress}
                     onPointerLeave={cancelLongPress}
                     onPointerCancel={cancelLongPress}
-                    aria-label={`Tile row ${r + 1} col ${c + 1}, ${piece}`}
+                    aria-label={`Tile row ${r + 1} col ${c + 1}, ${pieceAttr}`}
                     className={`relative flex items-center justify-center border border-slate-800/65 transition-all duration-100 ${
                       pressedKey === key ? "scale-95 bg-white/10" : ""
                     } ${
@@ -636,7 +788,11 @@ export function OpticalBoard({
                           : "hover:bg-white/[0.04]"
                     } ${isBeacon ? "animate-diegetic-beacon" : ""}`}
                   >
-                    <PieceVisual piece={piece} symbolsMode={symbolsMode} />
+                    <PieceVisual
+                      entry={entry}
+                      symbolsMode={symbolsMode}
+                      compact={isCompact}
+                    />
 
                     {/* Diegetic tutorial/onboarding micro-badge */}
                     {isBeacon && beaconLabel && (
@@ -692,6 +848,7 @@ export function OpticalBoard({
                   focused={focusedProjectorId === p.id}
                   dimmed={focusedProjectorId !== null && focusedProjectorId !== p.id}
                   symbolsMode={symbolsMode}
+                  compact={isCompact}
                   onTap={() => onProjectorTap(p.id)}
                 />
               ) : (
@@ -701,8 +858,24 @@ export function OpticalBoard({
           );
         })}
 
-        {/* Bottom-left corner */}
-        <div aria-hidden="true" style={{ gridColumn: 1, gridRow: size + 2 }} />
+        {/* Bottom-left corner (supports diagonal BL projector) */}
+        <div
+          className="flex items-center justify-center"
+          style={{ gridColumn: 1, gridRow: size + 2 }}
+        >
+          {blProj ? (
+            <ProjectorButton
+              projector={blProj}
+              focused={focusedProjectorId === blProj.id}
+              dimmed={focusedProjectorId !== null && focusedProjectorId !== blProj.id}
+              symbolsMode={symbolsMode}
+              compact={isCompact}
+              onTap={() => onProjectorTap(blProj.id)}
+            />
+          ) : (
+            <div aria-hidden="true" />
+          )}
+        </div>
 
         {/* Bottom emitter track */}
         {Array.from({ length: size }, (_, c) => {
@@ -719,6 +892,7 @@ export function OpticalBoard({
                   focused={focusedProjectorId === p.id}
                   dimmed={focusedProjectorId !== null && focusedProjectorId !== p.id}
                   symbolsMode={symbolsMode}
+                  compact={isCompact}
                   onTap={() => onProjectorTap(p.id)}
                 />
               ) : (
@@ -728,11 +902,24 @@ export function OpticalBoard({
           );
         })}
 
-        {/* Bottom-right corner */}
+        {/* Bottom-right corner (supports diagonal BR projector) */}
         <div
-          aria-hidden="true"
+          className="flex items-center justify-center"
           style={{ gridColumn: size + 2, gridRow: size + 2 }}
-        />
+        >
+          {brProj ? (
+            <ProjectorButton
+              projector={brProj}
+              focused={focusedProjectorId === brProj.id}
+              dimmed={focusedProjectorId !== null && focusedProjectorId !== brProj.id}
+              symbolsMode={symbolsMode}
+              compact={isCompact}
+              onTap={() => onProjectorTap(brProj.id)}
+            />
+          ) : (
+            <div aria-hidden="true" />
+          )}
+        </div>
       </div>
     </div>
   );

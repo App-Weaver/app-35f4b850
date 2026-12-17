@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CAMPAIGN_LEVELS } from "./campaign";
 import { generateDailyPuzzle, generatePuzzle } from "./generator";
+import { MASTER_LEVELS, generateMasterPuzzle } from "./master";
 import { simulateBoard } from "./simulator";
 import { countSolutions, getSmartHint } from "./solver";
 import { TUTORIAL_STEPS } from "./tutorial";
@@ -8,10 +9,16 @@ import {
   COLOR_B,
   COLOR_C,
   COLOR_G,
+  COLOR_GOLD,
+  COLOR_INDIGO,
   COLOR_M,
+  COLOR_MINT,
   COLOR_NONE,
   COLOR_OBS,
+  COLOR_ORCHID,
+  COLOR_PRISM,
   COLOR_R,
+  COLOR_V,
   COLOR_Y,
   type PuzzleSpec,
 } from "./types";
@@ -214,5 +221,125 @@ describe("Win Condition & Interactive Tutorial", () => {
       const after = simulateBoard(step.spec, step.spec.solution ?? {});
       expect(after.isSolved, `Tutorial step ${step.stepNumber} solves cleanly`).toBe(true);
     }
+  });
+});
+
+describe("Prism Master Mode (6x6, Diagonal Beams, UV Spectrum, New Items & Stacking)", () => {
+  it("traces diagonal beams, opposing diagonal lanes, and 4-bit UV color mixing (up to Supernova 15)", () => {
+    const spec: PuzzleSpec = {
+      id: "test-master-optics",
+      title: "Master Optics",
+      size: 6,
+      difficulty: "master",
+      mode: "master",
+      allowStacking: true,
+      projectors: [
+        { id: "tl", edge: "tl", index: 0, color: COLOR_C },
+        { id: "br", edge: "br", index: 0, color: COLOR_V },
+        { id: "l2", edge: "left", index: 2, color: COLOR_M },
+        { id: "t2", edge: "top", index: 2, color: COLOR_Y },
+      ],
+      clues: [],
+      inventory: { blocker: 0, filter_c: 0, filter_m: 0, filter_y: 0 },
+    };
+
+    const sim = simulateBoard(spec, {});
+    expect(sim.cellMasks[0][0]).toBe(COLOR_INDIGO); // C + V (9)
+    expect(sim.cellMasks[2][2]).toBe(COLOR_PRISM);  // C + M + Y + V (15 Supernova)
+    expect(sim.cellMasks[2][0]).toBe(COLOR_M);
+    expect(sim.cellMasks[0][2]).toBe(COLOR_Y);
+
+    // Opposing diagonals tl and br should get distinct parallel lane offsets
+    const tlBeam = sim.beams.find((b) => b.projectorId === "tl")!;
+    const brBeam = sim.beams.find((b) => b.projectorId === "br")!;
+    expect(tlBeam.laneOffset).toBeLessThan(0);
+    expect(brBeam.laneOffset).toBeGreaterThan(0);
+  });
+
+  it("supports directional slits, UV filter, and stacking 2 items on one cell as a Dual-Pass gate", () => {
+    const spec: PuzzleSpec = {
+      id: "test-stacking",
+      title: "Stacking",
+      size: 6,
+      difficulty: "master",
+      mode: "master",
+      allowStacking: true,
+      projectors: [
+        { id: "tl", edge: "tl", index: 0, color: COLOR_M },
+        { id: "l2", edge: "left", index: 2, color: COLOR_C },
+        { id: "t2", edge: "top", index: 2, color: COLOR_V },
+        { id: "r2", edge: "right", index: 2, color: COLOR_Y },
+      ],
+      clues: [],
+      inventory: {
+        blocker: 0,
+        filter_c: 1,
+        filter_m: 0,
+        filter_y: 0,
+        filter_v: 1,
+        slit_h: 1,
+      },
+    };
+
+    // Single filter_c on (2,2) passes Cyan only, blocking UV and Yellow and Magenta
+    const singleSim = simulateBoard(spec, { "2,2": "filter_c" });
+    expect(singleSim.cellMasks[2][5]).toBe(COLOR_C | COLOR_Y); // left C passes, right Y hits (2,5) before (2,2)
+    expect(singleSim.cellMasks[5][2]).toBe(COLOR_NONE); // top V was blocked
+    expect(singleSim.cellMasks[4][4]).toBe(COLOR_NONE); // diag M was blocked
+
+    // Stacked ["filter_c", "filter_v"] on (2,2) passes BOTH Cyan AND UV while still blocking diagonal Magenta!
+    const stackedSim = simulateBoard(spec, { "2,2": ["filter_c", "filter_v"] });
+    expect(stackedSim.cellMasks[5][2]).toBe(COLOR_V); // top V passes!
+    expect(stackedSim.cellMasks[2][0]).toBe(COLOR_C); // right Y blocked at (2,2), left C hits (2,0)
+    expect(stackedSim.cellMasks[4][4]).toBe(COLOR_NONE); // diag M blocked!
+    expect(stackedSim.inventoryUsed.filter_c).toBe(1);
+    expect(stackedSim.inventoryUsed.filter_v).toBe(1);
+
+    // Stacked ["slit_h", "filter_v"] passes BOTH horizontal C & Y AND vertical UV, while blocking diagonal M!
+    const slitStackSim = simulateBoard(spec, { "2,2": ["slit_h", "filter_v"] });
+    expect(slitStackSim.cellMasks[2][0]).toBe(COLOR_C | COLOR_Y); // horizontal Y passed through!
+    expect(slitStackSim.cellMasks[5][2]).toBe(COLOR_V); // vertical V passed through!
+    expect(slitStackSim.cellMasks[4][4]).toBe(COLOR_NONE); // diagonal M blocked!
+
+    // Quick sanity on UV color constants
+    expect(COLOR_ORCHID).toBe(COLOR_M | COLOR_V);
+    expect(COLOR_GOLD).toBe(COLOR_Y | COLOR_V);
+    expect(COLOR_MINT).toBe(COLOR_C | COLOR_Y | COLOR_V);
+  });
+
+  it("verifies all 4 curated 6x6 Master levels solve with stacking and Level 1 & 2 require stacking", () => {
+    expect(MASTER_LEVELS).toHaveLength(4);
+    for (const level of MASTER_LEVELS) {
+      expect(level.size).toBe(6);
+      expect(level.allowStacking).toBe(true);
+
+      const emptySim = simulateBoard(level, {});
+      expect(emptySim.isSolved, `Master Level ${level.levelNumber} starts unsolved`).toBe(false);
+
+      const solvedSim = simulateBoard(level, level.solution ?? {});
+      expect(solvedSim.isSolved, `Master Level ${level.levelNumber} solves cleanly`).toBe(true);
+    }
+
+    // Master Level 1 & 2 strictly CANNOT be solved without stacking (0 single-item-per-cell solutions!)
+    expect(countSolutions({ ...MASTER_LEVELS[0], allowStacking: false }, 1)).toBe(0);
+    expect(countSolutions({ ...MASTER_LEVELS[1], allowStacking: false }, 1)).toBe(0);
+
+    // Smart hint Stage 2 on Master Level 1 recommends stacking
+    const hint = getSmartHint(MASTER_LEVELS[0], {}, 2);
+    expect(hint).not.toBeNull();
+    expect(hint?.message).toContain("Stack");
+  });
+
+  it("generates deterministic solvable 6x6 Master puzzles", () => {
+    const a = generateMasterPuzzle("master-seed-1");
+    const b = generateMasterPuzzle("master-seed-1");
+    const c = generateMasterPuzzle("master-seed-2");
+
+    expect(a.size).toBe(6);
+    expect(a.allowStacking).toBe(true);
+    expect(a.projectors).toEqual(b.projectors);
+    expect(a.clues).toEqual(b.clues);
+    expect(a.clues).not.toEqual(c.clues);
+    expect(simulateBoard(a, a.solution ?? {}).isSolved).toBe(true);
   });
 });

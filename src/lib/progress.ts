@@ -8,11 +8,13 @@ export interface DailyCompletionRecord {
 
 export interface PlayerProgress {
   campaignCompleted: number[]; // level numbers 1..8
+  masterCompleted?: number[]; // master level numbers 1..4
   dailyCompletions: Record<string, DailyCompletionRecord>;
   endlessSolved: {
     easy: number;
     medium: number;
     hard: number;
+    master?: number;
   };
   totalSolved: number;
   updatedAt: string;
@@ -67,8 +69,9 @@ export const RANK_MILESTONES: RankMilestone[] = [
 export function createEmptyProgress(): PlayerProgress {
   return {
     campaignCompleted: [],
+    masterCompleted: [],
     dailyCompletions: {},
-    endlessSolved: { easy: 0, medium: 0, hard: 0 },
+    endlessSolved: { easy: 0, medium: 0, hard: 0, master: 0 },
     totalSolved: 0,
     updatedAt: new Date(0).toISOString(),
   };
@@ -76,17 +79,26 @@ export function createEmptyProgress(): PlayerProgress {
 
 export function computeTotalSolved(p: PlayerProgress): number {
   const campaignCount = new Set(p.campaignCompleted).size;
+  const masterCount = new Set(p.masterCompleted ?? []).size;
   const dailyCount = Object.keys(p.dailyCompletions).length;
   const endlessCount =
     (p.endlessSolved?.easy ?? 0) +
     (p.endlessSolved?.medium ?? 0) +
-    (p.endlessSolved?.hard ?? 0);
-  return Math.max(p.totalSolved ?? 0, campaignCount + dailyCount + endlessCount);
+    (p.endlessSolved?.hard ?? 0) +
+    (p.endlessSolved?.master ?? 0);
+  return Math.max(
+    p.totalSolved ?? 0,
+    campaignCount + masterCount + dailyCount + endlessCount,
+  );
 }
 
 export function mergeProgress(a: PlayerProgress, b: PlayerProgress): PlayerProgress {
   const campaignCompleted = Array.from(
     new Set([...(a.campaignCompleted ?? []), ...(b.campaignCompleted ?? [])]),
+  ).sort((x, y) => x - y);
+
+  const masterCompleted = Array.from(
+    new Set([...(a.masterCompleted ?? []), ...(b.masterCompleted ?? [])]),
   ).sort((x, y) => x - y);
 
   const dailyCompletions: Record<string, DailyCompletionRecord> = {
@@ -103,10 +115,12 @@ export function mergeProgress(a: PlayerProgress, b: PlayerProgress): PlayerProgr
     easy: Math.max(a.endlessSolved?.easy ?? 0, b.endlessSolved?.easy ?? 0),
     medium: Math.max(a.endlessSolved?.medium ?? 0, b.endlessSolved?.medium ?? 0),
     hard: Math.max(a.endlessSolved?.hard ?? 0, b.endlessSolved?.hard ?? 0),
+    master: Math.max(a.endlessSolved?.master ?? 0, b.endlessSolved?.master ?? 0),
   };
 
   const merged: PlayerProgress = {
     campaignCompleted,
+    masterCompleted,
     dailyCompletions,
     endlessSolved,
     totalSolved: 0,

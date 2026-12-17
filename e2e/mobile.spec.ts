@@ -63,3 +63,46 @@ test("mobile 390x844: interactive tutorial (3 steps), spare-block win, and Campa
   await page.getByTestId("win-primary-action").click();
   await expect(page.getByTestId("mode-pill")).toContainText("L2 · Twin Occlusion");
 });
+
+test("mobile 390x844: Prism Master 6x6 mode with diagonal beams, UV filter, and 2-item stacking", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  // Open Modes -> Master tab -> Master Level 1 (Dual-Pass Core, 6x6)
+  await page.getByTestId("modes-button").click();
+  await page.getByTestId("mode-tab-master").click();
+  await page.getByTestId("master-level-1").click();
+
+  await expect(page.getByTestId("mode-pill")).toContainText("M1 · Dual-Pass Core");
+
+  // 6x6 board + corner projectors still fit within 390x844 viewport with zero vertical scroll
+  const fitsViewport = await page.evaluate(
+    () => document.documentElement.scrollHeight <= window.innerHeight + 2,
+  );
+  expect(fitsViewport).toBe(true);
+
+  // Stack filter_c + filter_v on the same cell (2,2)
+  await page.getByTestId("tool-filter_c").click();
+  await page.getByTestId("cell-2-2").click();
+  await expect(page.getByTestId("cell-2-2")).toHaveAttribute("data-stack-count", "1");
+
+  await page.getByTestId("tool-filter_v").click();
+  await page.getByTestId("cell-2-2").click();
+  await expect(page.getByTestId("cell-2-2")).toHaveAttribute("data-stack-count", "2");
+  await expect(page.getByTestId("cell-2-2")).toHaveAttribute(
+    "data-piece",
+    "filter_c+filter_v",
+  );
+
+  // Place blocker at (4,1) to block the second diagonal beam and solve Master 1
+  await page.getByTestId("tool-blocker").click();
+  await page.getByTestId("cell-4-1").click();
+
+  await expect(page.getByRole("dialog", { name: "Puzzle Solved" })).toBeVisible();
+  await expect(page.getByTestId("win-primary-action")).toContainText("Next: Master 2");
+
+  // 1-tap advance to Master Level 2 (Slit Intersection)
+  await page.getByTestId("win-primary-action").click();
+  await expect(page.getByTestId("mode-pill")).toContainText("M2 · Slit Intersection");
+});

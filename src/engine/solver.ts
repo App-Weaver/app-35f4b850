@@ -1,23 +1,30 @@
 import { simulateBoard } from "./simulator";
 import {
   COLOR_INFO,
+  PIECE_LABELS,
   PLACEABLE_PIECES,
+  type CellEntry,
   type ColorMask,
   type Inventory,
-  type PieceType,
   type PlaceablePiece,
   type PlacementMap,
   type PrimaryColor,
   type Projector,
   type PuzzleSpec,
   type SmartHint,
+  cellBlocksBeam,
   cellKey,
-  isPlaceablePiece,
-  pieceBlocksColor,
+  emptyInventory,
+  getCellPlaceables,
+  getInventoryCount,
+  getProjectorVector,
+  itemAllowsBeam,
 } from "./types";
 
 interface RayToClue {
   projector: Projector;
+  dx: -1 | 0 | 1;
+  dy: -1 | 0 | 1;
   cellsBefore: number[]; // flat cell indices strictly between projector and clue
 }
 
@@ -41,6 +48,10 @@ const PIECE_TO_CODE: Record<PlaceablePiece, number> = {
   filter_c: 2,
   filter_m: 3,
   filter_y: 4,
+  filter_v: 5,
+  slit_h: 6,
+  slit_v: 7,
+  slit_diag: 8,
 };
 
 const CODE_TO_PIECE: Record<number, PlaceablePiece> = {
@@ -48,15 +59,38 @@ const CODE_TO_PIECE: Record<number, PlaceablePiece> = {
   2: "filter_c",
   3: "filter_m",
   4: "filter_y",
+  5: "filter_v",
+  6: "slit_h",
+  7: "slit_v",
+  8: "slit_diag",
 };
 
-function codeBlocksColor(code: number, color: PrimaryColor): boolean {
+function codeBlocksRay(code: number, color: PrimaryColor, dx: number, dy: number): boolean {
   if (code === 0) return false;
-  if (code === 1) return true;
-  if (code === 2) return color !== 1;
-  if (code === 3) return color !== 2;
-  if (code === 4) return color !== 4;
-  return false;
+  const piece = CODE_TO_PIECE[code];
+  if (!piece) return false;
+  return !itemAllowsBeam(piece, color, dx, dy);
+}
+
+function getRayStartCell(p: Projector, size: number): { r: number; c: number } {
+  switch (p.edge) {
+    case "left":
+      return { r: p.index, c: 0 };
+    case "right":
+      return { r: p.index, c: size - 1 };
+    case "top":
+      return { r: 0, c: p.index };
+    case "bottom":
+      return { r: size - 1, c: p.index };
+    case "tl":
+      return { r: 0, c: 0 };
+    case "tr":
+      return { r: 0, c: size - 1 };
+    case "bl":
+      return { r: size - 1, c: 0 };
+    case "br":
+      return { r: size - 1, c: size - 1 };
+  }
 }
 
 function buildClueRays(spec: PuzzleSpec): {
@@ -76,47 +110,43 @@ function buildClueRays(spec: PuzzleSpec): {
     if (!isClue[i]) playableCells.push(i);
   }
 
-  const clueRays: ClueRays[] = clues.map((clue, clueIdx) => {
-    const rays: RayToClue[] = [];
-    for (const p of projectors) {
-      if (p.edge === "left" && p.index === clue.row) {
-        const cellsBefore: number[] = [];
-        for (let c = 0; c < clue.col; c++) {
-          const idx = clue.row * size + c;
-          if (!isClue[idx]) cellsBefore.push(idx);
-        }
-        rays.push({ projector: p, cellsBefore });
-      } else if (p.edge === "right" && p.index === clue.row) {
-        const cellsBefore: number[] = [];
-        for (let c = size - 1; c > clue.col; c--) {
-          const idx = clue.row * size + c;
-          if (!isClue[idx]) cellsBefore.push(idx);
-        }
-        rays.push({ projector: p, cellsBefore });
-      } else if (p.edge === "top" && p.index === clue.col) {
-        const cellsBefore: number[] = [];
-        for (let r = 0; r < clue.row; r++) {
-          const idx = r * size + clue.col;
-          if (!isClue[idx]) cellsBefore.push(idx);
-        }
-        rays.push({ projector: p, cellsBefore });
-      } else if (p.edge === "bottom" && p.index === clue.col) {
-        const cellsBefore: number[] = [];
-        for (let r = size - 1; r > clue.row; r--) {
-          const idx = r * size + clue.col;
-          if (!isClue[idx]) cellsBefore.push(idx);
-        }
-        rays.push({ projector: p, cellsBefore });
+  const raysByClue: RayToClue[][] = clues.map(() => []);
+  const clueIdxMap = new Map<string, number>();
+  clues.forEach((cl, idx) => clueIdxMap.set(cellKey(cl.row, cl.col), idx));
+
+  // Trace each projector ray once across the grid and attach to every clue it hits
+  for (const p of projectors) {
+    const { dx, dy } = getProjectorVector(p);
+    const start = getRayStartCell(p, size);
+    const before: number[] = [];
+    let r = start.r;
+    let c = start.c;
+
+    while (r >= 0 && r < size && c >= 0 && c < size) {
+      const idx = r * size + c;
+      const clueIdx = clueIdxMap.get(cellKey(r, c));
+      if (clueIdx !== undefined) {
+        raysByClue[clueIdx].push({
+          projector: p,
+          dx,
+          dy,
+          cellsBefore: [...before],
+        });
+      } else {
+        before.push(idx);
       }
+      r += dy;
+      c += dx;
     }
-    return {
-      clueIdx,
-      row: clue.row,
-      col: clue.col,
-      target: clue.target,
-      rays,
-    };
-  });
+  }
+
+  const clueRays: ClueRays[] = clues.map((clue, clueIdx) => ({
+    clueIdx,
+    row: clue.row,
+    col: clue.col,
+    target: clue.target,
+    rays: raysByClue[clueIdx],
+  }));
 
   return { clueRays, isClue, playableCells };
 }
@@ -152,14 +182,9 @@ export function countSolutionsDetailed(
   const totalCells = size * size;
   const { clueRays, playableCells } = buildClueRays(spec);
 
-  const rem: [number, number, number, number] = [
-    inventory.blocker,
-    inventory.filter_c,
-    inventory.filter_m,
-    inventory.filter_y,
-  ];
-  const totalPieces = rem[0] + rem[1] + rem[2] + rem[3];
-  if (totalPieces > playableCells.length) {
+  const rem = PLACEABLE_PIECES.map((p) => getInventoryCount(inventory, p));
+  const totalPieces = rem.reduce((a, b) => a + b, 0);
+  if (totalPieces > playableCells.length && !spec.allowStacking) {
     return { count: 0, nodes: 0, hitLimit: false, firstSolution: null };
   }
 
@@ -170,20 +195,15 @@ export function countSolutionsDetailed(
   let nodes = 0;
   let hitLimit = false;
 
-  // Helper: check if any remaining inventory piece can block `color`
-  function hasRemainingBlockerFor(color: PrimaryColor): boolean {
-    if (rem[0] > 0) return true; // opaque blocker blocks all
-    if (color === 1) return rem[2] > 0 || rem[3] > 0; // filter_m or filter_y blocks Cyan
-    if (color === 2) return rem[1] > 0 || rem[3] > 0; // filter_c or filter_y blocks Magenta
-    return rem[1] > 0 || rem[2] > 0; // filter_c or filter_m blocks Yellow
-  }
-
-  function blockingCodesFor(color: PrimaryColor): number[] {
+  function blockingCodesFor(color: PrimaryColor, dx: number, dy: number): number[] {
     const codes: number[] = [];
-    if (rem[0] > 0) codes.push(1);
-    if (color !== 1 && rem[1] > 0) codes.push(2);
-    if (color !== 2 && rem[2] > 0) codes.push(3);
-    if (color !== 4 && rem[3] > 0) codes.push(4);
+    for (let i = 0; i < PLACEABLE_PIECES.length; i++) {
+      if (rem[i] <= 0) continue;
+      const code = i + 1;
+      if (codeBlocksRay(code, color, dx, dy)) {
+        codes.push(code);
+      }
+    }
     return codes;
   }
 
@@ -200,7 +220,6 @@ export function countSolutionsDetailed(
       return;
     }
 
-    // Evaluate all clues and find the most constrained unwanted ray (MRV)
     let bestRay: RayToClue | null = null;
     let bestCandidateCells: number[] = [];
     let bestBranchCount = Infinity;
@@ -214,7 +233,7 @@ export function countSolutionsDetailed(
         let blocked = false;
         for (let k = 0; k < ray.cellsBefore.length; k++) {
           const code = board[ray.cellsBefore[k]];
-          if (code !== 0 && codeBlocksColor(code, ray.projector.color)) {
+          if (code !== 0 && codeBlocksRay(code, ray.projector.color, ray.dx, ray.dy)) {
             blocked = true;
             break;
           }
@@ -224,12 +243,10 @@ export function countSolutionsDetailed(
         }
       }
 
-      // Prune 1: A required color is already blocked (adding more pieces can never restore it!)
       if ((currentMask & cr.target) !== cr.target) {
         return;
       }
 
-      // Check unwanted colors still reaching this clue
       const unwantedMask = currentMask & ~cr.target;
       if (unwantedMask !== 0) {
         if (piecesLeft === 0) return;
@@ -238,14 +255,13 @@ export function countSolutionsDetailed(
           const ray = cr.rays[j];
           if ((unwantedMask & ray.projector.color) === 0) continue;
 
-          // Is this specific ray unblocked?
           let blocked = false;
           const emptyOnRay: number[] = [];
           for (let k = 0; k < ray.cellsBefore.length; k++) {
             const cellIdx = ray.cellsBefore[k];
             const code = board[cellIdx];
             if (code !== 0) {
-              if (codeBlocksColor(code, ray.projector.color)) {
+              if (codeBlocksRay(code, ray.projector.color, ray.dx, ray.dy)) {
                 blocked = true;
                 break;
               }
@@ -255,12 +271,11 @@ export function countSolutionsDetailed(
           }
           if (blocked) continue;
 
-          // Unwanted ray is currently unblocked: must block it!
-          if (emptyOnRay.length === 0 || !hasRemainingBlockerFor(ray.projector.color)) {
-            return; // Impossible to block -> prune!
+          const codes = blockingCodesFor(ray.projector.color, ray.dx, ray.dy);
+          if (emptyOnRay.length === 0 || codes.length === 0) {
+            return;
           }
 
-          const codes = blockingCodesFor(ray.projector.color);
           const branchCount = emptyOnRay.length * codes.length;
           if (branchCount < bestBranchCount) {
             bestBranchCount = branchCount;
@@ -271,9 +286,8 @@ export function countSolutionsDetailed(
       }
     }
 
-    // If an unwanted ray exists, branch on blocking the most constrained one
     if (bestRay !== null) {
-      const codes = blockingCodesFor(bestRay.projector.color);
+      const codes = blockingCodesFor(bestRay.projector.color, bestRay.dx, bestRay.dy);
       for (let c = 0; c < bestCandidateCells.length; c++) {
         const cellIdx = bestCandidateCells[c];
         for (let p = 0; p < codes.length; p++) {
@@ -289,7 +303,6 @@ export function countSolutionsDetailed(
       return;
     }
 
-    // All clues are currently satisfied!
     if (piecesLeft === 0) {
       if (!solutions.has(stateKey)) {
         solutions.add(stateKey);
@@ -300,10 +313,8 @@ export function countSolutionsDetailed(
       return;
     }
 
-    // Clues are satisfied, but pieces remain in exact inventory: place them on harmless cells
-    // Pick the first available piece type
     let nextCode = 0;
-    for (let k = 0; k < 4; k++) {
+    for (let k = 0; k < rem.length; k++) {
       if (rem[k] > 0) {
         nextCode = k + 1;
         break;
@@ -347,25 +358,41 @@ export function solvePuzzle(spec: PuzzleSpec, maxNodes = 40000): PlacementMap | 
 }
 
 function edgeDirectionLabel(edge: Projector["edge"]): string {
-  if (edge === "left") return "the left";
-  if (edge === "right") return "the right";
-  if (edge === "top") return "the top";
-  return "the bottom";
+  switch (edge) {
+    case "left":
+      return "the left";
+    case "right":
+      return "the right";
+    case "top":
+      return "the top";
+    case "bottom":
+      return "the bottom";
+    case "tl":
+      return "the top-left corner";
+    case "tr":
+      return "the top-right corner";
+    case "bl":
+      return "the bottom-left corner";
+    case "br":
+      return "the bottom-right corner";
+  }
 }
 
-function pieceName(piece: PieceType): string {
-  switch (piece) {
-    case "blocker":
-      return "an Opaque Blocker";
-    case "filter_c":
-      return "a Cyan Pass Filter (▲)";
-    case "filter_m":
-      return "a Magenta Pass Filter (●)";
-    case "filter_y":
-      return "a Yellow Pass Filter (■)";
-    default:
-      return "Empty";
+function formatEntryName(entry: CellEntry | undefined): string {
+  const pieces = getCellPlaceables(entry);
+  if (pieces.length === 0) return "Empty";
+  if (pieces.length === 1) {
+    const info = PIECE_LABELS[pieces[0]];
+    return `${info.name} (${info.symbol})`;
   }
+  return `a Stack of ${pieces.map((p) => `${PIECE_LABELS[p].name} (${PIECE_LABELS[p].symbol})`).join(" + ")}`;
+}
+
+function entriesEqual(a: CellEntry | undefined, b: CellEntry | undefined): boolean {
+  const pa = [...getCellPlaceables(a)].sort();
+  const pb = [...getCellPlaceables(b)].sort();
+  if (pa.length !== pb.length) return false;
+  return pa.every((v, i) => v === pb[i]);
 }
 
 export function getSmartHint(
@@ -381,47 +408,47 @@ export function getSmartHint(
 
   const clueSet = new Set(spec.clues.map((c) => cellKey(c.row, c.col)));
 
-  // 1. Check if player placed a wrong piece somewhere
-  const wrongCells: Array<{ row: number; col: number; expected: PieceType; actual: PieceType }> = [];
-  const missingCells: Array<{ row: number; col: number; expected: PlaceablePiece }> = [];
+  const wrongCells: Array<{ row: number; col: number; expected: CellEntry | undefined; actual: PlaceablePiece[] }> = [];
+  const missingCells: Array<{ row: number; col: number; expected: CellEntry }> = [];
 
   for (let r = 0; r < spec.size; r++) {
     for (let c = 0; c < spec.size; c++) {
       const key = cellKey(r, c);
       if (clueSet.has(key)) continue;
-      const actual = currentPlacements[key] ?? "empty";
-      const expected = solution[key] ?? "empty";
-      const actualPlaced = isPlaceablePiece(actual) ? actual : "empty";
-      if (actualPlaced !== expected) {
-        if (actualPlaced !== "empty") {
-          wrongCells.push({ row: r, col: c, expected, actual: actualPlaced });
-        } else if (isPlaceablePiece(expected)) {
+      const actual = getCellPlaceables(currentPlacements[key]);
+      const expected = solution[key];
+      const expectedPieces = getCellPlaceables(expected);
+
+      if (!entriesEqual(currentPlacements[key], expected)) {
+        if (actual.length > 0) {
+          wrongCells.push({ row: r, col: c, expected, actual });
+        } else if (expectedPieces.length > 0 && expected) {
           missingCells.push({ row: r, col: c, expected });
         }
       }
     }
   }
 
-  // Stage 2: direct reveal of one deducible cell
   if (stage === 2) {
     if (wrongCells.length > 0) {
       const w = wrongCells[0];
+      const expPieces = getCellPlaceables(w.expected);
       const msg =
-        w.expected === "empty"
+        expPieces.length === 0
           ? `Remove the piece at Row ${w.row + 1}, Col ${w.col + 1} — that tile should stay clear.`
-          : `Swap Row ${w.row + 1}, Col ${w.col + 1} to ${pieceName(w.expected)}.`;
+          : `Set Row ${w.row + 1}, Col ${w.col + 1} to ${formatEntryName(w.expected)}.`;
       return {
         stage: 2,
         message: msg,
         highlightCells: [{ row: w.row, col: w.col }],
-        revealCell: { row: w.row, col: w.col, piece: w.expected },
+        revealCell: { row: w.row, col: w.col, piece: w.expected ?? "empty" },
       };
     }
     if (missingCells.length > 0) {
       const m = missingCells[0];
       return {
         stage: 2,
-        message: `Place ${pieceName(m.expected)} at Row ${m.row + 1}, Col ${m.col + 1}.`,
+        message: `Place ${formatEntryName(m.expected)} at Row ${m.row + 1}, Col ${m.col + 1}.`,
         highlightCells: [{ row: m.row, col: m.col }],
         revealCell: { row: m.row, col: m.col, piece: m.expected },
       };
@@ -429,15 +456,13 @@ export function getSmartHint(
     return null;
   }
 
-  // Stage 1 (Nudge): find a logical deduction reason tied to an unsatisfied clue
   const { clueRays } = buildClueRays(spec);
 
-  // First check if a required color is currently over-blocked on any clue
   for (const status of sim.clueStatus) {
     const missingMask = status.target & ~status.current;
     if (missingMask !== 0) {
       const targetInfo = COLOR_INFO[status.target];
-      const missingColors = ([1, 2, 4] as PrimaryColor[])
+      const missingColors = ([1, 2, 4, 8] as PrimaryColor[])
         .filter((c) => (missingMask & c) !== 0)
         .map((c) => COLOR_INFO[c].name)
         .join(" & ");
@@ -450,7 +475,6 @@ export function getSmartHint(
     }
   }
 
-  // Next check unwanted colors hitting an unsatisfied clue
   let bestNudge: SmartHint | null = null;
   let bestRayLen = Infinity;
 
@@ -461,11 +485,10 @@ export function getSmartHint(
 
     for (const ray of cr.rays) {
       if ((unwantedMask & ray.projector.color) === 0) continue;
-      // Check if this ray is currently unblocked
       const unblocked = ray.cellsBefore.every((idx) => {
         const r = Math.floor(idx / spec.size);
         const c = idx % spec.size;
-        return !pieceBlocksColor(currentPlacements[cellKey(r, c)], ray.projector.color);
+        return !cellBlocksBeam(currentPlacements[cellKey(r, c)], ray.projector.color, ray.dx, ray.dy);
       });
       if (!unblocked) continue;
 
@@ -479,7 +502,7 @@ export function getSmartHint(
         }));
         bestNudge = {
           stage: 1,
-          message: `Row ${status.row + 1} Clue needs ${targetInfo.name} (${targetInfo.recipe}), so ${unwantedColor.name} from ${edgeDirectionLabel(ray.projector.edge)} must be blocked before (${status.row + 1}, ${status.col + 1}).`,
+          message: `Clue (${status.row + 1}, ${status.col + 1}) needs ${targetInfo.name} (${targetInfo.recipe}), so ${unwantedColor.name} from ${edgeDirectionLabel(ray.projector.edge)} must be blocked before it.`,
           highlightClue: { row: status.row, col: status.col },
           highlightProjectorId: ray.projector.id,
           highlightCells,
@@ -490,12 +513,11 @@ export function getSmartHint(
 
   if (bestNudge) return bestNudge;
 
-  // All clues satisfied or remaining conflict check
   if (wrongCells.length > 0) {
     const w = wrongCells[0];
     return {
       stage: 1,
-      message: `Check Row ${w.row + 1}, Col ${w.col + 1} — a placed piece conflicts with the target light blend.`,
+      message: `Check Row ${w.row + 1}, Col ${w.col + 1} — try stacking a second filter or swapping the piece there.`,
       highlightCells: [{ row: w.row, col: w.col }],
     };
   }
@@ -510,13 +532,13 @@ export function getClueDeltaText(target: ColorMask, current: ColorMask): string 
   const parts: string[] = [];
 
   if (unwanted !== 0) {
-    const names = ([1, 2, 4] as PrimaryColor[])
+    const names = ([1, 2, 4, 8] as PrimaryColor[])
       .filter((c) => (unwanted & c) !== 0)
       .map((c) => `${COLOR_INFO[c].name} ${COLOR_INFO[c].symbol}`);
     parts.push(`Block ${names.join(" + ")}`);
   }
   if (missing !== 0) {
-    const names = ([1, 2, 4] as PrimaryColor[])
+    const names = ([1, 2, 4, 8] as PrimaryColor[])
       .filter((c) => (missing & c) !== 0)
       .map((c) => `${COLOR_INFO[c].name} ${COLOR_INFO[c].symbol}`);
     parts.push(`Unblock ${names.join(" + ")}`);
@@ -524,12 +546,11 @@ export function getClueDeltaText(target: ColorMask, current: ColorMask): string 
   return parts.join(" · ");
 }
 
-// Re-export helper so callers can check inventory totals cleanly
-export function countInventoryFromPlacements(placements: PlacementMap): Inventory {
-  const inv: Inventory = { blocker: 0, filter_c: 0, filter_m: 0, filter_y: 0 };
-  for (const p of Object.values(placements)) {
-    if (PLACEABLE_PIECES.includes(p as PlaceablePiece)) {
-      inv[p as PlaceablePiece]++;
+export function countInventoryFromPlacements(placements: PlacementMap): Required<Inventory> {
+  const inv = emptyInventory();
+  for (const entry of Object.values(placements)) {
+    for (const piece of getCellPlaceables(entry)) {
+      inv[piece] += 1;
     }
   }
   return inv;

@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { CAMPAIGN_LEVELS } from "@/engine/campaign";
+import { MASTER_LEVELS } from "@/engine/master";
 import {
   COLOR_INFO,
   type ColorMask,
@@ -25,9 +26,13 @@ import {
   getCurrentAndNextMilestone,
 } from "@/lib/progress";
 
-const ALL_MASKS: ColorMask[] = [0, 1, 2, 4, 3, 5, 6, 7];
+const CMY_MASKS: ColorMask[] = [0, 1, 2, 4, 3, 5, 6, 7];
+const UV_MASKS: ColorMask[] = [8, 9, 10, 11, 12, 13, 14, 15];
 
 export function CmyGuideModal({ onClose }: { onClose: () => void }) {
+  const [tab, setTab] = useState<"cmy" | "uv">("cmy");
+  const masks = tab === "cmy" ? CMY_MASKS : UV_MASKS;
+
   return (
     <div
       role="dialog"
@@ -42,9 +47,11 @@ export function CmyGuideModal({ onClose }: { onClose: () => void }) {
       >
         <div className="mb-3 flex items-center justify-between">
           <div>
-            <h2 className="text-base font-bold text-white">CMY Optical Mixing Guide</h2>
+            <h2 className="text-base font-bold text-white">Optical Mixing Guide</h2>
             <p className="text-xs text-slate-400">
-              Beams combine additively in bitmask logic (3 primaries → 8 states)
+              {tab === "cmy"
+                ? "Standard CMY: 3 primaries → 8 optical states"
+                : "Master Mode: +Ultraviolet (◆) → 16 states & stacking"}
             </p>
           </div>
           <button
@@ -57,10 +64,36 @@ export function CmyGuideModal({ onClose }: { onClose: () => void }) {
           </button>
         </div>
 
+        <div className="mb-3 grid grid-cols-2 gap-1.5 rounded-xl bg-slate-900/90 p-1">
+          <button
+            type="button"
+            onClick={() => setTab("cmy")}
+            className={`min-h-[36px] rounded-lg text-xs font-semibold transition ${
+              tab === "cmy"
+                ? "bg-cyan-400/20 text-cyan-300 ring-1 ring-cyan-400/40"
+                : "text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            CMY (8 States)
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("uv")}
+            className={`min-h-[36px] rounded-lg text-xs font-semibold transition ${
+              tab === "uv"
+                ? "bg-violet-400/20 text-violet-300 ring-1 ring-violet-400/40"
+                : "text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            Master + UV (16)
+          </button>
+        </div>
+
         <div className="grid grid-cols-2 gap-2">
-          {ALL_MASKS.map((mask) => {
+          {masks.map((mask) => {
             const info = COLOR_INFO[mask];
             const isObsidian = mask === 7;
+            const isSupernova = mask === 15;
             const isShadow = mask === 0;
             return (
               <div
@@ -68,25 +101,32 @@ export function CmyGuideModal({ onClose }: { onClose: () => void }) {
                 className="flex items-center gap-2.5 rounded-xl border border-slate-800 bg-slate-900/75 px-3 py-2"
               >
                 <span
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-black"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[9px] font-black"
                   style={
-                    isObsidian
+                    isSupernova
                       ? {
-                          background: "#0f172a",
-                          boxShadow: "0 0 0 2px #F8FAFC",
+                          background:
+                            "conic-gradient(from 0deg, #00E5FF, #FF2A85, #FFE600, #A855F7, #00E5FF)",
+                          boxShadow: "0 0 0 2px #FFFFFF",
                           color: "#FFFFFF",
                         }
-                      : isShadow
+                      : isObsidian
                         ? {
-                            background: "#020617",
-                            boxShadow: "0 0 0 1.5px #64748B",
-                            color: "#94A3B8",
+                            background: "#0f172a",
+                            boxShadow: "0 0 0 2px #F8FAFC",
+                            color: "#FFFFFF",
                           }
-                        : {
-                            background: info.hex,
-                            boxShadow: `0 0 10px ${info.glow}`,
-                            color: mask === 1 || mask === 4 ? "#020617" : "#FFFFFF",
-                          }
+                        : isShadow
+                          ? {
+                              background: "#020617",
+                              boxShadow: "0 0 0 1.5px #64748B",
+                              color: "#94A3B8",
+                            }
+                          : {
+                              background: info.hex,
+                              boxShadow: `0 0 10px ${info.glow}`,
+                              color: mask === 1 || mask === 4 ? "#020617" : "#FFFFFF",
+                            }
                   }
                 >
                   {info.symbol}
@@ -105,9 +145,20 @@ export function CmyGuideModal({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="mt-3 rounded-xl border border-slate-800 bg-slate-900/60 p-3 text-xs text-slate-300">
-          <strong className="text-cyan-300">Filters:</strong> Cyan Filter (▲) passes Cyan
-          and blocks Magenta &amp; Yellow. Long-press or right-click any tile to place a{" "}
-          <span className="font-mono text-slate-100">·</span> Safe pencil mark.
+          {tab === "cmy" ? (
+            <>
+              <strong className="text-cyan-300">Filters:</strong> Cyan Filter (▲) passes Cyan
+              and blocks Magenta &amp; Yellow. Long-press or right-click any tile to place a{" "}
+              <span className="font-mono text-slate-100">·</span> Safe pencil mark.
+            </>
+          ) : (
+            <>
+              <strong className="text-violet-300">Stacking &amp; Slits:</strong> In Master Mode,
+              tap a filtered tile with a second filter or directional slit (═ H, ║ V, ╳ Diag) to{" "}
+              <strong className="text-white">stack up to 2 items</strong> on one spot — beams
+              pass if <em>either</em> stacked item allows them.
+            </>
+          )}
         </div>
       </div>
     </div>
@@ -121,6 +172,8 @@ export function ModeSelectorModal({
   dailyDate,
   onSelectTutorial,
   onSelectCampaign,
+  onSelectMaster,
+  onSelectMasterEndless,
   onSelectDaily,
   onSelectEndless,
   onClose,
@@ -131,11 +184,13 @@ export function ModeSelectorModal({
   dailyDate: string;
   onSelectTutorial: () => void;
   onSelectCampaign: (levelNumber: number) => void;
+  onSelectMaster: (levelNumber: number) => void;
+  onSelectMasterEndless: () => void;
   onSelectDaily: () => void;
   onSelectEndless: (difficulty: Difficulty) => void;
   onClose: () => void;
 }) {
-  const [tab, setTab] = useState<"campaign" | "daily" | "endless">(
+  const [tab, setTab] = useState<"campaign" | "master" | "daily" | "endless">(
     currentMode === "tutorial" ? "campaign" : currentMode,
   );
   const dailyDone = Boolean(progress.dailyCompletions[dailyDate]);
@@ -173,10 +228,11 @@ export function ModeSelectorModal({
         </div>
 
         {/* Tabs */}
-        <div className="mb-3 grid grid-cols-3 gap-1.5 rounded-xl bg-slate-900/90 p-1">
+        <div className="mb-3 grid grid-cols-4 gap-1 rounded-xl bg-slate-900/90 p-1">
           {(
             [
               { id: "campaign", label: "Campaign", Icon: Layers },
+              { id: "master", label: "Master", Icon: Sparkles },
               { id: "daily", label: "Daily", Icon: Calendar },
               { id: "endless", label: "Endless", Icon: InfinityIcon },
             ] as const
@@ -184,14 +240,17 @@ export function ModeSelectorModal({
             <button
               key={id}
               type="button"
+              data-testid={`mode-tab-${id}`}
               onClick={() => setTab(id)}
-              className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition ${
+              className={`flex min-h-[40px] items-center justify-center gap-1 rounded-lg px-1 text-[11px] font-semibold transition ${
                 tab === id
-                  ? "bg-cyan-400/20 text-cyan-300 ring-1 ring-cyan-400/40"
+                  ? id === "master"
+                    ? "bg-violet-500/25 text-violet-200 ring-1 ring-violet-400/50"
+                    : "bg-cyan-400/20 text-cyan-300 ring-1 ring-cyan-400/40"
                   : "text-slate-400 hover:text-slate-200"
               }`}
             >
-              <Icon className="h-3.5 w-3.5" />
+              <Icon className="h-3.5 w-3.5 shrink-0" />
               {label}
             </button>
           ))}
@@ -257,6 +316,70 @@ export function ModeSelectorModal({
           </div>
         )}
 
+        {tab === "master" && (
+          <div className="space-y-2.5">
+            <div className="rounded-xl border border-violet-500/35 bg-violet-950/30 px-3 py-2 text-[11px] leading-snug text-violet-100">
+              <strong className="text-violet-300">Prism Master 6×6:</strong> Diagonal
+              corner beams, Ultraviolet (◆) 16-color spectrum, directional slits (═ ║ ╳),
+              and <strong className="text-white">2-item stacking</strong> on one tile.
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {MASTER_LEVELS.map((lvl) => {
+                const num = lvl.levelNumber ?? 1;
+                const completed = (progress.masterCompleted ?? []).includes(num);
+                const active = currentMode === "master" && currentLevel === num;
+                return (
+                  <button
+                    key={lvl.id}
+                    type="button"
+                    data-testid={`master-level-${num}`}
+                    onClick={() => {
+                      onSelectMaster(num);
+                      onClose();
+                    }}
+                    className={`flex min-h-[60px] flex-col items-start justify-center rounded-xl border px-3 py-2 text-left transition active:scale-[0.98] ${
+                      active
+                        ? "border-violet-400 bg-violet-500/20"
+                        : completed
+                          ? "border-emerald-500/40 bg-emerald-500/10 hover:border-emerald-400/70"
+                          : "border-slate-800 bg-slate-900/75 hover:border-violet-400/60"
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between text-[11px] font-bold">
+                      <span className="text-violet-300">M{num} · 6×6</span>
+                      {completed && <Check className="h-3.5 w-3.5 text-emerald-400" />}
+                    </div>
+                    <span className="truncate text-xs font-semibold text-white">
+                      {lvl.title}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              data-testid="master-endless-button"
+              onClick={() => {
+                onSelectMasterEndless();
+                onClose();
+              }}
+              className="flex w-full min-h-[46px] items-center justify-between rounded-xl border border-violet-400/50 bg-violet-500/20 px-3.5 py-2 text-left transition hover:bg-violet-500/30 active:scale-[0.98]"
+            >
+              <div>
+                <div className="text-xs font-bold text-violet-100">
+                  Endless Prism Master · 6×6
+                </div>
+                <div className="text-[11px] text-violet-300/80">
+                  Infinite generated diagonal + UV + stacking boards
+                </div>
+              </div>
+              <span className="rounded-lg bg-violet-400/25 px-2.5 py-1 text-xs font-mono text-violet-100">
+                {progress.endlessSolved.master ?? 0} solved
+              </span>
+            </button>
+          </div>
+        )}
+
         {tab === "daily" && (
           <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/70 p-4">
             <div className="flex items-center justify-between">
@@ -316,6 +439,13 @@ export function ModeSelectorModal({
                   desc: "Blockers + selective CMY Pass Filters",
                   count: progress.endlessSolved.hard,
                   accent: "text-pink-300 border-pink-500/30",
+                },
+                {
+                  diff: "master" as const,
+                  title: "Prism Master · 6×6",
+                  desc: "Diagonal beams, UV spectrum, slits & 2-item stacking",
+                  count: progress.endlessSolved.master ?? 0,
+                  accent: "text-violet-300 border-violet-500/40",
                 },
               ] as const
             ).map((tier) => (
@@ -381,6 +511,14 @@ export function WinOverlayModal({
       5: "🟩",
       6: "🟥",
       7: "⚪",
+      8: "🟪",
+      9: "🔵",
+      10: "🪻",
+      11: "🔷",
+      12: "🟧",
+      13: "🟢",
+      14: "❤️",
+      15: "🌟",
     };
     const rows = simulation.cellMasks.map((row) =>
       row.map((m) => emojiByMask[m]).join(""),

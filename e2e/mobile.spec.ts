@@ -48,8 +48,9 @@ test("mobile 390x844: interactive tutorial (3 steps), spare-block win, and Campa
   await page.getByRole("button", { name: "Close key" }).click();
   await expect(keyDialog).toHaveCount(0);
 
-  // Step 1: Place only 1 of 2 available blockers at (1,0) -> crystal ignites and solves immediately!
+  // Step 1: Place only 1 of 2 available blockers at (1,0) -> beam visibly impacts block, crystal ignites, and puzzle solves!
   await page.getByTestId("cell-1-0").click();
+  await expect(page.locator('[data-testid^="beam-impact-"]')).toHaveCount(1);
   await expect(page.getByTestId("clue-1-1").locator("[data-crystal-cut]")).toHaveAttribute(
     "data-crystal-lit",
     "true",

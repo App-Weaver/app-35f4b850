@@ -376,88 +376,249 @@ function BeamSvgOverlay({
   return (
     <svg
       viewBox={`0 0 ${vb} ${vb}`}
-      className="pointer-events-none absolute inset-0 z-10 h-full w-full overflow-visible"
+      className="pointer-events-none absolute inset-0 z-10 h-full w-full overflow-hidden mix-blend-screen"
       aria-hidden="true"
     >
       <defs>
-        <filter id="beam-ambient-blur" x="-35%" y="-35%" width="170%" height="170%">
-          <feGaussianBlur stdDeviation="12" />
+        <filter id="beam-volumetric-blur" x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="9" />
         </filter>
-        <filter id="flare-blur" x="-100%" y="-100%" width="300%" height="300%">
-          <feGaussianBlur stdDeviation="4" />
+        <filter id="beam-soft-blur" x="-25%" y="-25%" width="150%" height="150%">
+          <feGaussianBlur stdDeviation="3.5" />
         </filter>
+        {beams.map((beam) => {
+          const info = COLOR_INFO[beam.color];
+          const x1 = beam.x1 * 100;
+          const y1 = beam.y1 * 100;
+          const rawX2 = beam.x2 * 100;
+          const rawY2 = beam.y2 * 100;
+          const { dx, dy } = getProjectorVector({
+            id: beam.projectorId,
+            edge: beam.edge,
+            index: beam.index,
+            color: beam.color,
+          });
+          const mag = Math.hypot(dx, dy) || 1;
+          const ux = dx / mag;
+          const uy = dy / mag;
+          const endX = beam.terminated ? rawX2 + ux * 12 : rawX2;
+          const endY = beam.terminated ? rawY2 + uy * 12 : rawY2;
+          return (
+            <linearGradient
+              key={`grad-${beam.projectorId}`}
+              id={`vol-beam-${beam.projectorId}`}
+              gradientUnits="userSpaceOnUse"
+              x1={x1}
+              y1={y1}
+              x2={endX}
+              y2={endY}
+            >
+              <stop offset="0%" stopColor={info.hex} stopOpacity="0.88" />
+              <stop offset="18%" stopColor={info.hex} stopOpacity="0.62" />
+              <stop offset="85%" stopColor={info.hex} stopOpacity="0.48" />
+              <stop
+                offset="100%"
+                stopColor={info.hex}
+                stopOpacity={beam.terminated ? "0.78" : "0.34"}
+              />
+            </linearGradient>
+          );
+        })}
       </defs>
 
-      {/* Soft volumetric projector light wash (no harsh narrow laser beams) */}
+      {/* Realistic Volumetric Spotlight Shafts */}
       {beams.map((beam) => {
         const info = COLOR_INFO[beam.color];
         const x1 = beam.x1 * 100;
         const y1 = beam.y1 * 100;
-        const x2 = beam.x2 * 100;
-        const y2 = beam.y2 * 100;
-        const len = Math.hypot(x2 - x1, y2 - y1);
+        const rawX2 = beam.x2 * 100;
+        const rawY2 = beam.y2 * 100;
+        const { dx, dy } = getProjectorVector({
+          id: beam.projectorId,
+          edge: beam.edge,
+          index: beam.index,
+          color: beam.color,
+        });
+        const mag = Math.hypot(dx, dy) || 1;
+        const ux = dx / mag;
+        const uy = dy / mag;
+        // Extend beam tip to the physical near face of a blocking piece (12 units inside cell)
+        const endX = beam.terminated ? rawX2 + ux * 12 : rawX2;
+        const endY = beam.terminated ? rawY2 + uy * 12 : rawY2;
+        const len = Math.hypot(endX - x1, endY - y1);
+        const angle = (Math.atan2(uy, ux) * 180) / Math.PI;
         const isDimmed =
           focusedProjectorId !== null && focusedProjectorId !== beam.projectorId;
-        const groupOpacity = isDimmed ? 0.08 : 1;
-        const angle = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
+        const groupOpacity = isDimmed ? 0.1 : 1;
+
+        // Tapered spotlight shaft polygon in beam-local coordinates (origin at projector lens, +X along beam)
+        const startHalfW = 16;
+        const endHalfW = Math.min(34, 18 + len * 0.045);
+        const coreStartHalfW = 7;
+        const coreEndHalfW = Math.min(18, 9 + len * 0.025);
 
         return (
           <g
             key={beam.projectorId}
+            data-beam-terminated={beam.terminated ? "true" : "false"}
             style={{ opacity: groupOpacity, transition: "opacity 180ms ease-out" }}
           >
             {len > 1 && (
-              <>
-                {/* Wide diffuse ambient light wash */}
-                <line
-                  x1={x1}
-                  y1={y1}
-                  x2={x2}
-                  y2={y2}
-                  stroke={info.hex}
-                  strokeWidth={68}
-                  strokeOpacity={0.18}
-                  strokeLinecap="round"
-                  filter="url(#beam-ambient-blur)"
-                />
-                {/* Soft inner volumetric light stream */}
-                <line
-                  x1={x1}
-                  y1={y1}
-                  x2={x2}
-                  y2={y2}
-                  stroke={info.hex}
-                  strokeWidth={34}
-                  strokeOpacity={0.14}
-                  strokeLinecap="butt"
-                />
-              </>
-            )}
-
-            {/* Soft specular reflection where projector light hits a blocker or filter */}
-            {beam.terminated && beam.impactPoint && (
-              <g className="animate-flare">
-                <circle
-                  cx={beam.impactPoint.x * 100}
-                  cy={beam.impactPoint.y * 100}
-                  r={14}
+              <g transform={`translate(${x1}, ${y1}) rotate(${angle})`}>
+                {/* Layer 1: Wide atmospheric scatter cone */}
+                <polygon
+                  points={`0,${-startHalfW - 8} ${len},${-endHalfW - 10} ${len},${endHalfW + 10} 0,${startHalfW + 8}`}
                   fill={info.hex}
-                  opacity={0.45}
-                  filter="url(#flare-blur)"
+                  fillOpacity={0.22}
+                  filter="url(#beam-volumetric-blur)"
+                />
+
+                {/* Layer 2: Main collimated volumetric light cone */}
+                <polygon
+                  points={`0,${-startHalfW} ${len},${-endHalfW} ${len},${endHalfW} 0,${startHalfW}`}
+                  fill={info.hex}
+                  fillOpacity={0.34}
+                  filter="url(#beam-soft-blur)"
+                />
+
+                {/* Layer 3: Luminous inner spotlight shaft */}
+                <polygon
+                  points={`0,${-coreStartHalfW} ${len},${-coreEndHalfW} ${len},${coreEndHalfW} 0,${coreStartHalfW}`}
+                  fill="#FFFFFF"
+                  fillOpacity={0.24}
+                  filter="url(#beam-soft-blur)"
+                />
+
+                {/* Layer 4: Subtle drifting light-dust / directional photon stream */}
+                <line
+                  x1={0}
+                  y1={0}
+                  x2={len}
+                  y2={0}
+                  stroke={`url(#vol-beam-${beam.projectorId})`}
+                  strokeWidth={10}
+                  strokeOpacity={0.55}
+                  strokeLinecap="butt"
                 />
                 <line
                   x1={0}
-                  y1={-18}
-                  x2={0}
-                  y2={18}
+                  y1={0}
+                  x2={len}
+                  y2={0}
                   stroke="#FFFFFF"
                   strokeWidth={2.5}
-                  strokeOpacity={0.75}
+                  strokeOpacity={0.42}
+                  strokeDasharray="14 28"
                   strokeLinecap="round"
-                  transform={`translate(${beam.impactPoint.x * 100}, ${beam.impactPoint.y * 100}) rotate(${angle})`}
+                  className="beam-pulse-line"
                 />
               </g>
             )}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function BeamImpactOverlay({
+  size,
+  beams,
+  focusedProjectorId,
+}: {
+  size: number;
+  beams: BeamSegment[];
+  focusedProjectorId: string | null;
+}) {
+  const vb = size * 100;
+
+  return (
+    <svg
+      viewBox={`0 0 ${vb} ${vb}`}
+      className="pointer-events-none absolute inset-0 z-30 h-full w-full overflow-hidden"
+      aria-hidden="true"
+    >
+      <defs>
+        <filter id="impact-glow-blur" x="-100%" y="-100%" width="300%" height="300%">
+          <feGaussianBlur stdDeviation="5" />
+        </filter>
+        <filter id="shadow-cast-blur" x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="6" />
+        </filter>
+      </defs>
+
+      {beams.map((beam) => {
+        if (!beam.terminated || !beam.impactPoint) return null;
+        const info = COLOR_INFO[beam.color];
+        const { dx, dy } = getProjectorVector({
+          id: beam.projectorId,
+          edge: beam.edge,
+          index: beam.index,
+          color: beam.color,
+        });
+        const mag = Math.hypot(dx, dy) || 1;
+        const ux = dx / mag;
+        const uy = dy / mag;
+        const angle = (Math.atan2(uy, ux) * 180) / Math.PI;
+        const isDimmed =
+          focusedProjectorId !== null && focusedProjectorId !== beam.projectorId;
+        const groupOpacity = isDimmed ? 0.12 : 1;
+
+        // Exact front face of the blocking item (12 units inside the hit cell)
+        const faceX = beam.impactPoint.x * 100 + ux * 12;
+        const faceY = beam.impactPoint.y * 100 + uy * 12;
+
+        return (
+          <g
+            key={`impact-${beam.projectorId}`}
+            data-testid={`beam-impact-${beam.projectorId}`}
+            transform={`translate(${faceX}, ${faceY}) rotate(${angle})`}
+            style={{ opacity: groupOpacity, transition: "opacity 180ms ease-out" }}
+          >
+            {/* Subtle dark occlusion shadow behind the block on the far side */}
+            <polygon
+              points="76,-30 165,-38 165,38 76,30"
+              fill="#020617"
+              fillOpacity={0.34}
+              filter="url(#shadow-cast-blur)"
+            />
+
+            {/* Backscatter light bloom bouncing off the lit front face of the block */}
+            <ellipse
+              cx={-8}
+              cy={0}
+              rx={14}
+              ry={30}
+              fill={info.hex}
+              fillOpacity={0.55}
+              filter="url(#impact-glow-blur)"
+              className="animate-flare"
+            />
+
+            {/* Vivid colored rim illumination hugging the block's struck face */}
+            <line
+              x1={0}
+              y1={-33}
+              x2={0}
+              y2={33}
+              stroke={info.hex}
+              strokeWidth={7}
+              strokeOpacity={0.92}
+              strokeLinecap="round"
+              filter="url(#impact-glow-blur)"
+            />
+
+            {/* Crisp specular white highlight line right where the beam stops on the block */}
+            <line
+              x1={0}
+              y1={-30}
+              x2={0}
+              y2={30}
+              stroke="#FFFFFF"
+              strokeWidth={3.2}
+              strokeOpacity={0.96}
+              strokeLinecap="round"
+            />
           </g>
         );
       })}
@@ -513,33 +674,33 @@ function getCellLightStyle(
 
   const centerHexAlpha = multi
     ? dimmed
-      ? "22"
-      : "8F"
-    : dimmed
-      ? "1A"
-      : "6B";
-  const midHexAlpha = multi
-    ? dimmed
       ? "14"
-      : "55"
+      : "38"
     : dimmed
       ? "0E"
-      : "38";
+      : "24";
+  const midHexAlpha = multi
+    ? dimmed
+      ? "0A"
+      : "20"
+    : dimmed
+      ? "08"
+      : "14";
   const edgeHexAlpha = multi
     ? dimmed
-      ? "08"
-      : "26"
+      ? "04"
+      : "0E"
     : dimmed
-      ? "05"
-      : "18";
+      ? "03"
+      : "08";
 
   return {
     background: `radial-gradient(circle at 50% 50%, ${info.hex}${centerHexAlpha} 0%, ${info.hex}${midHexAlpha} 54%, ${info.hex}${edgeHexAlpha} 100%)`,
     boxShadow: dimmed
       ? undefined
       : multi
-        ? `inset 0 0 20px ${info.glow}, inset 0 0 0 1px ${info.hex}66`
-        : `inset 0 0 16px ${info.glow}`,
+        ? `inset 0 0 14px ${info.glow}`
+        : undefined,
   };
 }
 
@@ -707,8 +868,15 @@ export function OpticalBoard({
             gridRow: `2 / span ${size}`,
           }}
         >
-          {/* Soft volumetric projector light wash positioned beneath interactive pieces/crystals */}
+          {/* Soft volumetric projector spotlight shafts positioned beneath interactive pieces/crystals */}
           <BeamSvgOverlay
+            size={size}
+            beams={simulation.beams}
+            focusedProjectorId={focusedProjectorId}
+          />
+
+          {/* Crisp front-face impact reflections & occlusion shadows rendered above hit blocks */}
+          <BeamImpactOverlay
             size={size}
             beams={simulation.beams}
             focusedProjectorId={focusedProjectorId}

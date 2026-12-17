@@ -15,9 +15,18 @@ test("mobile 390x844: interactive tutorial (3 steps), spare-block win, and Campa
   );
   expect(fitsViewport).toBe(true);
 
-  // Verify SVG beam layer is rendered with glowing strokes
+  // Verify realistic SVG projectors and volumetric light wash are rendered
+  const projectorSvgs = await page.locator('[data-testid^="projector-"] svg').count();
+  expect(projectorSvgs).toBeGreaterThanOrEqual(2);
   const beamLineCount = await page.locator("svg line").count();
-  expect(beamLineCount).toBeGreaterThanOrEqual(6);
+  expect(beamLineCount).toBeGreaterThanOrEqual(4);
+
+  // Verify crystal target starts unlit on combined-color cell (data-lit-mask="3" for Blue C+M)
+  await expect(page.getByTestId("clue-1-1")).toHaveAttribute("data-lit-mask", "3");
+  await expect(page.getByTestId("clue-1-1").locator("[data-crystal-cut]")).toHaveAttribute(
+    "data-crystal-lit",
+    "false",
+  );
 
   // Prominent Key button sits directly above the item palette (and old header ? icon is gone)
   await expect(page.getByTestId("guide-button")).toHaveCount(0);
@@ -39,8 +48,12 @@ test("mobile 390x844: interactive tutorial (3 steps), spare-block win, and Campa
   await page.getByRole("button", { name: "Close key" }).click();
   await expect(keyDialog).toHaveCount(0);
 
-  // Step 1: Place only 1 of 2 available blockers at (1,0) -> solves immediately without placing all blocks!
+  // Step 1: Place only 1 of 2 available blockers at (1,0) -> crystal ignites and solves immediately!
   await page.getByTestId("cell-1-0").click();
+  await expect(page.getByTestId("clue-1-1").locator("[data-crystal-cut]")).toHaveAttribute(
+    "data-crystal-lit",
+    "true",
+  );
   await expect(page.getByTestId("tutorial-next")).toBeVisible();
   await page.getByTestId("tutorial-next").click();
 

@@ -164,8 +164,25 @@ body {
   animation: particle-fly 380ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes crystal-glow {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+.animate-crystal-glow {
+  animation: crystal-glow 2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .beam-pulse-line {
+  .beam-pulse-line,
+  .animate-crystal-glow {
     animation: none !important;
   }
   *,

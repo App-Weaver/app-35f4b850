@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useRef, useState } from "react";
+import { CrystalGem } from "./CrystalGem";
 import {
   COLOR_INFO,
   PIECE_LABELS,
@@ -54,89 +55,15 @@ function ColorJewel({
   symbolsMode: boolean;
   size: 4 | 5 | 6;
 }) {
-  const info = COLOR_INFO[mask];
-  const isObsidian = mask === 7;
-  const isSupernova = mask === 15;
-  const isShadow = mask === 0;
-  const sizeClass =
-    size === 6
-      ? "h-6 w-6 text-[9px]"
-      : size === 5
-        ? "h-7 w-7 text-[10px]"
-        : "h-8 w-8 sm:h-9 sm:w-9 text-[11px]";
-
+  const sizePx = size === 6 ? 28 : size === 5 ? 34 : 40;
   return (
-    <div className="relative flex items-center justify-center">
-      {/* Satisfaction ring */}
-      <div
-        className={`relative flex items-center justify-center rounded-full font-bold transition-all duration-200 ${sizeClass} ${
-          satisfied
-            ? "ring-2 ring-emerald-400 ring-offset-2 ring-offset-[#0B0F1A] scale-105"
-            : "ring-1 ring-white/20"
-        }`}
-        style={
-          isSupernova
-            ? {
-                background:
-                  "conic-gradient(from 0deg, #00E5FF, #FF2A85, #FFE600, #A855F7, #00E5FF)",
-                boxShadow:
-                  "0 0 0 2px #FFFFFF, 0 0 16px rgba(168, 85, 247, 0.85), inset 0 0 6px #020617",
-              }
-            : isObsidian
-              ? {
-                  background:
-                    "radial-gradient(circle at 32% 30%, #334155 0%, #0f172a 55%, #020617 100%)",
-                  boxShadow:
-                    "0 0 0 2px #F8FAFC, 0 0 12px rgba(248, 250, 252, 0.6), inset 0 1px 4px rgba(255,255,255,0.45)",
-                }
-              : isShadow
-                ? {
-                    background:
-                      "radial-gradient(circle at 50% 50%, #0f172a 0%, #020617 100%)",
-                    boxShadow:
-                      "inset 0 2px 6px rgba(0,0,0,0.9), 0 0 0 1.5px rgba(148,163,184,0.45)",
-                  }
-                : {
-                    background: `radial-gradient(circle at 32% 28%, #ffffffcc 0%, ${info.hex} 38%, ${info.hex}cc 100%)`,
-                    boxShadow: `0 0 14px ${info.glow}, inset 0 1px 3px rgba(255,255,255,0.5)`,
-                  }
-        }
-      >
-        {(symbolsMode || isShadow || isObsidian || isSupernova) && (
-          <span
-            className="leading-none tracking-tighter select-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
-            style={{
-              color:
-                mask === 4 || mask === 1
-                  ? "#020617"
-                  : isShadow
-                    ? "#94A3B8"
-                    : "#FFFFFF",
-              fontSize:
-                info.symbol.length >= 4
-                  ? "7px"
-                  : info.symbol.length === 3
-                    ? "8px"
-                    : info.symbol.length === 2
-                      ? "9px"
-                      : "11px",
-            }}
-          >
-            {info.symbol}
-          </span>
-        )}
-      </div>
-
-      {/* Tiny checkmark badge when locked */}
-      {satisfied && (
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-400 text-[9px] font-black text-slate-950 shadow"
-        >
-          ✓
-        </span>
-      )}
-    </div>
+    <CrystalGem
+      mask={mask}
+      lit={satisfied}
+      sizePx={sizePx}
+      symbolsMode={symbolsMode}
+      showCheck
+    />
   );
 }
 
@@ -299,54 +226,138 @@ function ProjectorButton({
 }) {
   const info = COLOR_INFO[projector.color];
   const { dx, dy } = getProjectorVector(projector);
-  const arrow =
-    dx === 1 && dy === 1
-      ? "↘"
-      : dx === -1 && dy === 1
-        ? "↙"
-        : dx === 1 && dy === -1
-          ? "↗"
-          : dx === -1 && dy === -1
-            ? "↖"
-            : dy === 1
-              ? "↓"
-              : dy === -1
-                ? "↑"
-                : dx === 1
-                  ? "→"
-                  : "←";
+  const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+  const svgSize = compact ? 30 : 36;
 
   return (
     <button
       type="button"
+      data-testid={`projector-${projector.id}`}
       onClick={onTap}
       aria-label={`${info.name} projector on ${projector.edge} ${projector.index + 1}`}
       aria-pressed={focused}
-      className={`group relative flex h-full w-full items-center justify-center rounded-lg border transition-all duration-150 active:scale-90 ${
+      className={`group relative flex h-full w-full items-center justify-center rounded-lg transition-all duration-150 active:scale-90 ${
         compact ? "min-h-[28px] min-w-[28px]" : "min-h-[34px] min-w-[34px]"
-      } ${
-        focused
-          ? "scale-105 border-white bg-slate-800/95"
-          : "border-slate-700/80 bg-slate-900/90 hover:border-slate-500"
-      }`}
+      } ${focused ? "scale-110" : "hover:scale-105"}`}
       style={{
-        opacity: dimmed ? 0.32 : 1,
-        boxShadow: focused
-          ? `0 0 16px ${info.glow}, inset 0 0 8px ${info.glow}`
-          : `0 0 8px ${info.glow}`,
+        opacity: dimmed ? 0.3 : 1,
       }}
     >
-      <span
-        className={`flex items-center justify-center rounded-full font-black shadow-inner ${
-          compact ? "h-5 w-5 text-[10px]" : "h-6 w-6 text-[11px]"
-        }`}
+      {/* Realistic metallic optical projector housing rotated toward the board */}
+      <svg
+        viewBox="0 0 40 40"
+        width={svgSize}
+        height={svgSize}
+        className="overflow-visible"
+        aria-hidden="true"
         style={{
-          backgroundColor: info.hex,
-          color: projector.color === 2 || projector.color === 8 ? "#FFFFFF" : "#020617",
+          filter: focused
+            ? `drop-shadow(0 0 8px ${info.hex})`
+            : `drop-shadow(0 2px 4px rgba(0,0,0,0.85))`,
         }}
       >
-        {symbolsMode ? info.symbol : arrow}
-      </span>
+        <defs>
+          <linearGradient id={`proj-body-${projector.id}`} x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#64748B" />
+            <stop offset="35%" stopColor="#334155" />
+            <stop offset="75%" stopColor="#1E293B" />
+            <stop offset="100%" stopColor="#0F172A" />
+          </linearGradient>
+          <linearGradient id={`proj-cone-${projector.id}`} x1="0%" y1="50%" x2="100%" y2="50%">
+            <stop offset="0%" stopColor={info.hex} stopOpacity="0.65" />
+            <stop offset="100%" stopColor={info.hex} stopOpacity="0" />
+          </linearGradient>
+        </defs>
+
+        <g transform={`rotate(${angleDeg} 20 20)`}>
+          {/* Subtle light cone spilling from front lens */}
+          <polygon
+            points="31,12 42,5 42,35 31,28"
+            fill={`url(#proj-cone-${projector.id})`}
+          />
+
+          {/* Rear power cap */}
+          <rect
+            x="4"
+            y="14"
+            width="4"
+            height="12"
+            rx="1.5"
+            fill="#1E293B"
+            stroke="#475569"
+            strokeWidth="0.9"
+          />
+
+          {/* Main cylindrical projector chassis */}
+          <rect
+            x="7"
+            y="10"
+            width="17"
+            height="20"
+            rx="3"
+            fill={`url(#proj-body-${projector.id})`}
+            stroke={focused ? "#FFFFFF" : "#64748B"}
+            strokeWidth={focused ? 1.5 : 1}
+          />
+
+          {/* Cooling fins */}
+          <line x1="11" y1="12" x2="11" y2="28" stroke="#0F172A" strokeWidth="1.4" />
+          <line x1="14.5" y1="12" x2="14.5" y2="28" stroke="#0F172A" strokeWidth="1.4" />
+          <line x1="18" y1="12" x2="18" y2="28" stroke="#0F172A" strokeWidth="1.4" />
+
+          {/* Status color band */}
+          <rect
+            x="20.5"
+            y="12"
+            width="2.5"
+            height="16"
+            rx="0.8"
+            fill={info.hex}
+            opacity="0.92"
+          />
+
+          {/* Flared optical lens hood */}
+          <polygon
+            points="24,11 32,7.5 32,32.5 24,29"
+            fill={`url(#proj-body-${projector.id})`}
+            stroke={focused ? "#FFFFFF" : "#94A3B8"}
+            strokeWidth="1"
+            strokeLinejoin="round"
+          />
+
+          {/* Glowing convex glass condenser lens */}
+          <ellipse
+            cx="32"
+            cy="20"
+            rx="3.2"
+            ry="10.5"
+            fill={info.hex}
+            stroke="#FFFFFF"
+            strokeOpacity="0.8"
+            strokeWidth="0.9"
+          />
+
+          {/* Bright white filament specular highlight inside lens */}
+          <ellipse
+            cx="32.2"
+            cy="17"
+            rx="1.3"
+            ry="4.2"
+            fill="#FFFFFF"
+            opacity="0.85"
+          />
+        </g>
+      </svg>
+
+      {symbolsMode && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute z-10 rounded-full bg-slate-950/85 px-1 text-[9px] font-black leading-tight shadow"
+          style={{ color: info.hex }}
+        >
+          {info.symbol}
+        </span>
+      )}
     </button>
   );
 }
@@ -354,12 +365,10 @@ function ProjectorButton({
 function BeamSvgOverlay({
   size,
   beams,
-  cellMasks,
   focusedProjectorId,
 }: {
   size: number;
   beams: BeamSegment[];
-  cellMasks: ColorMask[][];
   focusedProjectorId: string | null;
 }) {
   const vb = size * 100;
@@ -371,36 +380,15 @@ function BeamSvgOverlay({
       aria-hidden="true"
     >
       <defs>
-        <filter id="beam-ambient-blur" x="-30%" y="-30%" width="160%" height="160%">
-          <feGaussianBlur stdDeviation="5.5" />
+        <filter id="beam-ambient-blur" x="-35%" y="-35%" width="170%" height="170%">
+          <feGaussianBlur stdDeviation="12" />
         </filter>
         <filter id="flare-blur" x="-100%" y="-100%" width="300%" height="300%">
-          <feGaussianBlur stdDeviation="3.5" />
+          <feGaussianBlur stdDeviation="4" />
         </filter>
       </defs>
 
-      {/* Layer 0: Intersection radial glows where multiple colors mix on a cell */}
-      {cellMasks.map((row, r) =>
-        row.map((mask, c) => {
-          if (mask === 0 || mask === 1 || mask === 2 || mask === 4 || mask === 8) return null;
-          const info = COLOR_INFO[mask];
-          const cx = c * 100 + 50;
-          const cy = r * 100 + 50;
-          return (
-            <circle
-              key={`mix-${r}-${c}`}
-              cx={cx}
-              cy={cy}
-              r={34}
-              fill={mask === 7 || mask === 15 ? "#E2E8F0" : info.hex}
-              opacity={focusedProjectorId ? 0.08 : mask === 7 || mask === 15 ? 0.18 : 0.22}
-              filter="url(#beam-ambient-blur)"
-            />
-          );
-        }),
-      )}
-
-      {/* 3-Layer Beams */}
+      {/* Soft volumetric projector light wash (no harsh narrow laser beams) */}
       {beams.map((beam) => {
         const info = COLOR_INFO[beam.color];
         const x1 = beam.x1 * 100;
@@ -410,11 +398,7 @@ function BeamSvgOverlay({
         const len = Math.hypot(x2 - x1, y2 - y1);
         const isDimmed =
           focusedProjectorId !== null && focusedProjectorId !== beam.projectorId;
-        const groupOpacity = isDimmed ? 0.14 : 1;
-
-        // Midpoint directional chevron (ensures direction stays readable under prefers-reduced-motion)
-        const mx = (x1 + x2) / 2;
-        const my = (y1 + y2) / 2;
+        const groupOpacity = isDimmed ? 0.08 : 1;
         const angle = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
 
         return (
@@ -424,80 +408,53 @@ function BeamSvgOverlay({
           >
             {len > 1 && (
               <>
-                {/* Layer 1: Wide ambient glow ribbon */}
+                {/* Wide diffuse ambient light wash */}
                 <line
                   x1={x1}
                   y1={y1}
                   x2={x2}
                   y2={y2}
                   stroke={info.hex}
-                  strokeWidth={20}
-                  strokeOpacity={0.28}
+                  strokeWidth={68}
+                  strokeOpacity={0.18}
                   strokeLinecap="round"
                   filter="url(#beam-ambient-blur)"
                 />
-                {/* Layer 2: Crisp bright inner core */}
+                {/* Soft inner volumetric light stream */}
                 <line
                   x1={x1}
                   y1={y1}
                   x2={x2}
                   y2={y2}
                   stroke={info.hex}
-                  strokeWidth={5.5}
-                  strokeOpacity={0.92}
+                  strokeWidth={34}
+                  strokeOpacity={0.14}
                   strokeLinecap="butt"
                 />
-                {/* Layer 3: Animated directional light pulses */}
-                <line
-                  x1={x1}
-                  y1={y1}
-                  x2={x2}
-                  y2={y2}
-                  stroke="#FFFFFF"
-                  strokeWidth={2.8}
-                  strokeOpacity={0.82}
-                  strokeDasharray="10 26"
-                  strokeLinecap="round"
-                  className="beam-pulse-line"
-                />
-                {/* Static directional arrowhead for reduced-motion clarity */}
-                {len >= 55 && (
-                  <polygon
-                    points="-4,-3.5 5,0 -4,3.5"
-                    fill="#FFFFFF"
-                    fillOpacity={0.7}
-                    transform={`translate(${mx}, ${my}) rotate(${angle})`}
-                  />
-                )}
               </>
             )}
 
-            {/* Crisp specular impact flare on near face of hit blocker/filter */}
+            {/* Soft specular reflection where projector light hits a blocker or filter */}
             {beam.terminated && beam.impactPoint && (
               <g className="animate-flare">
                 <circle
                   cx={beam.impactPoint.x * 100}
                   cy={beam.impactPoint.y * 100}
-                  r={11}
+                  r={14}
                   fill={info.hex}
-                  opacity={0.75}
+                  opacity={0.45}
                   filter="url(#flare-blur)"
                 />
                 <line
                   x1={0}
-                  y1={-15}
+                  y1={-18}
                   x2={0}
-                  y2={15}
+                  y2={18}
                   stroke="#FFFFFF"
-                  strokeWidth={3.5}
+                  strokeWidth={2.5}
+                  strokeOpacity={0.75}
                   strokeLinecap="round"
                   transform={`translate(${beam.impactPoint.x * 100}, ${beam.impactPoint.y * 100}) rotate(${angle})`}
-                />
-                <circle
-                  cx={beam.impactPoint.x * 100}
-                  cy={beam.impactPoint.y * 100}
-                  r={4.2}
-                  fill="#FFFFFF"
                 />
               </g>
             )}
@@ -516,6 +473,75 @@ const PARTICLE_VECTORS = [
   { tx: "0px", ty: "-26px" },
   { tx: "26px", ty: "0px" },
 ];
+
+function countBits(mask: number): number {
+  let n = mask;
+  let c = 0;
+  while (n > 0) {
+    c += n & 1;
+    n >>= 1;
+  }
+  return c;
+}
+
+function getCellLightStyle(
+  mask: ColorMask,
+  dimmed: boolean,
+): React.CSSProperties | undefined {
+  if (mask === 0) return undefined;
+  const info = COLOR_INFO[mask];
+  const multi = countBits(mask) >= 2;
+  const alphaScale = dimmed ? 0.25 : 1;
+
+  if (mask === 15) {
+    return {
+      background: `radial-gradient(circle at 50% 50%, rgba(255,255,255,${0.38 * alphaScale}) 0%, rgba(168,85,247,${0.34 * alphaScale}) 48%, rgba(0,229,255,${0.22 * alphaScale}) 100%)`,
+      boxShadow: dimmed
+        ? undefined
+        : "inset 0 0 22px rgba(255,255,255,0.45), inset 0 0 10px rgba(168,85,247,0.55)",
+    };
+  }
+
+  if (mask === 7) {
+    return {
+      background: `radial-gradient(circle at 50% 50%, rgba(248,250,252,${0.32 * alphaScale}) 0%, rgba(51,65,85,${0.48 * alphaScale}) 52%, rgba(15,23,42,${0.65 * alphaScale}) 100%)`,
+      boxShadow: dimmed
+        ? undefined
+        : "inset 0 0 18px rgba(248,250,252,0.38), inset 0 0 6px rgba(248,250,252,0.28)",
+    };
+  }
+
+  const centerHexAlpha = multi
+    ? dimmed
+      ? "22"
+      : "8F"
+    : dimmed
+      ? "1A"
+      : "6B";
+  const midHexAlpha = multi
+    ? dimmed
+      ? "14"
+      : "55"
+    : dimmed
+      ? "0E"
+      : "38";
+  const edgeHexAlpha = multi
+    ? dimmed
+      ? "08"
+      : "26"
+    : dimmed
+      ? "05"
+      : "18";
+
+  return {
+    background: `radial-gradient(circle at 50% 50%, ${info.hex}${centerHexAlpha} 0%, ${info.hex}${midHexAlpha} 54%, ${info.hex}${edgeHexAlpha} 100%)`,
+    boxShadow: dimmed
+      ? undefined
+      : multi
+        ? `inset 0 0 20px ${info.glow}, inset 0 0 0 1px ${info.hex}66`
+        : `inset 0 0 16px ${info.glow}`,
+  };
+}
 
 export function OpticalBoard({
   spec,
@@ -675,17 +701,16 @@ export function OpticalBoard({
 
         {/* Interior Optical Board */}
         <div
-          className="relative overflow-hidden rounded-xl border border-slate-700/80 bg-[#0B0F1A] shadow-[0_0_40px_rgba(0,0,0,0.75),inset_0_0_24px_rgba(0,229,255,0.04)]"
+          className="relative overflow-hidden rounded-xl border border-slate-700/80 bg-[#070B14] shadow-[0_0_40px_rgba(0,0,0,0.8),inset_0_0_24px_rgba(0,0,0,0.75)]"
           style={{
             gridColumn: `2 / span ${size}`,
             gridRow: `2 / span ${size}`,
           }}
         >
-          {/* 3-Layer SVG Beam Renderer positioned beneath interactive pieces/jewels */}
+          {/* Soft volumetric projector light wash positioned beneath interactive pieces/crystals */}
           <BeamSvgOverlay
             size={size}
             beams={simulation.beams}
-            cellMasks={simulation.cellMasks}
             focusedProjectorId={focusedProjectorId}
           />
 
@@ -702,6 +727,11 @@ export function OpticalBoard({
                 const key = cellKey(r, c);
                 const clue = clueMap.get(key);
                 const entry = placements[key];
+                const cellMask = simulation.cellMasks[r]?.[c] ?? 0;
+                const cellLightStyle = getCellLightStyle(
+                  cellMask,
+                  focusedProjectorId !== null,
+                );
                 const placeables = getCellPlaceables(entry);
                 const pieceAttr =
                   entry === "safe"
@@ -735,14 +765,16 @@ export function OpticalBoard({
                       type="button"
                       data-testid={`clue-${r}-${c}`}
                       data-satisfied={clue.satisfied ? "true" : "false"}
+                      data-lit-mask={cellMask}
                       onClick={() => onClueTap(r, c)}
                       aria-label={`Clue at row ${r + 1} col ${c + 1}, target ${COLOR_INFO[clue.target].name}, current ${COLOR_INFO[clue.current].name}`}
-                      className={`relative flex items-center justify-center border border-slate-800/70 transition-colors duration-150 ${
+                      style={cellLightStyle}
+                      className={`relative flex items-center justify-center border border-slate-800/75 transition-all duration-200 ${
                         isSelectedClue
-                          ? "bg-white/10 ring-2 ring-inset ring-cyan-300/80"
+                          ? "ring-2 ring-inset ring-cyan-300/90"
                           : isHintClue
-                            ? "bg-amber-400/15 ring-2 ring-inset ring-amber-400/90"
-                            : "bg-[#0B0F1A]/40 hover:bg-white/5"
+                            ? "ring-2 ring-inset ring-amber-400/90"
+                            : "hover:brightness-110"
                       }`}
                     >
                       <ColorJewel
@@ -762,6 +794,7 @@ export function OpticalBoard({
                     data-testid={`cell-${r}-${c}`}
                     data-piece={pieceAttr}
                     data-stack-count={placeables.length}
+                    data-lit-mask={cellMask}
                     onClick={() => {
                       if (longPressTriggered.current) {
                         longPressTriggered.current = false;
@@ -778,14 +811,15 @@ export function OpticalBoard({
                     onPointerLeave={cancelLongPress}
                     onPointerCancel={cancelLongPress}
                     aria-label={`Tile row ${r + 1} col ${c + 1}, ${pieceAttr}`}
-                    className={`relative flex items-center justify-center border border-slate-800/65 transition-all duration-100 ${
-                      pressedKey === key ? "scale-95 bg-white/10" : ""
+                    style={cellLightStyle}
+                    className={`relative flex items-center justify-center border border-slate-800/70 transition-all duration-200 ${
+                      pressedKey === key ? "scale-95 brightness-125" : ""
                     } ${
                       isHintCell
-                        ? "bg-amber-400/15 ring-2 ring-inset ring-amber-400/90"
+                        ? "ring-2 ring-inset ring-amber-400/90"
                         : isInspectorCrosshair
-                          ? "bg-cyan-400/[0.06]"
-                          : "hover:bg-white/[0.04]"
+                          ? "ring-1 ring-inset ring-cyan-300/30"
+                          : "hover:brightness-110"
                     } ${isBeacon ? "animate-diegetic-beacon" : ""}`}
                   >
                     <PieceVisual

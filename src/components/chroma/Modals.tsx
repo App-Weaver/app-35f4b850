@@ -25,51 +25,24 @@ import {
   type PlayerProgress,
   getCurrentAndNextMilestone,
 } from "@/lib/progress";
+import { CrystalGem, getCrystalCut } from "./CrystalGem";
 
 const CMY_MASKS: ColorMask[] = [0, 1, 2, 4, 3, 5, 6, 7];
 const UV_MASKS: ColorMask[] = [8, 9, 10, 11, 12, 13, 14, 15];
 
 function MaskRow({ mask }: { mask: ColorMask }) {
   const info = COLOR_INFO[mask];
-  const isObsidian = mask === 7;
-  const isSupernova = mask === 15;
-  const isShadow = mask === 0;
+  const { cutName } = getCrystalCut(mask);
   return (
     <div className="flex items-center gap-2.5 rounded-xl border border-slate-800 bg-slate-900/75 px-2.5 py-2">
-      <span
-        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[9px] font-black"
-        style={
-          isSupernova
-            ? {
-                background:
-                  "conic-gradient(from 0deg, #00E5FF, #FF2A85, #FFE600, #A855F7, #00E5FF)",
-                boxShadow: "0 0 0 2px #FFFFFF",
-                color: "#FFFFFF",
-              }
-            : isObsidian
-              ? {
-                  background: "#0f172a",
-                  boxShadow: "0 0 0 2px #F8FAFC",
-                  color: "#FFFFFF",
-                }
-              : isShadow
-                ? {
-                    background: "#020617",
-                    boxShadow: "0 0 0 1.5px #64748B",
-                    color: "#94A3B8",
-                  }
-                : {
-                    background: info.hex,
-                    boxShadow: `0 0 10px ${info.glow}`,
-                    color: mask === 1 || mask === 4 ? "#020617" : "#FFFFFF",
-                  }
-        }
-      >
-        {info.symbol}
-      </span>
+      <div className="shrink-0">
+        <CrystalGem mask={mask} lit sizePx={30} />
+      </div>
       <div className="min-w-0">
         <div className="truncate text-xs font-semibold text-white">{info.name}</div>
-        <div className="truncate text-[11px] text-slate-400">{info.recipe}</div>
+        <div className="truncate text-[10px] text-slate-400">
+          {info.recipe} · {cutName}
+        </div>
       </div>
     </div>
   );

@@ -191,4 +191,34 @@ test("mobile 390x844: Prism Master 6x6 mode with diagonal beams, UV filter, and 
   expect(tlAlignment).not.toBeNull();
   expect(tlAlignment!.tlErrorPx).toBeLessThan(1.5);
   expect(tlAlignment!.brErrorPx).toBeLessThan(1.5);
+
+  // Switch to Campaign Level 4 (opposing Left/Right on row 1 and Top/Bottom on col 2) and verify straight projector alignment
+  await page.getByTestId("modes-button").click();
+  await page.getByRole("button", { name: "Campaign", exact: true }).click();
+  await page.getByRole("button", { name: /L4 ·/ }).click();
+  await expect(page.getByTestId("projector-p-l1")).toBeVisible();
+  await expect(page.getByTestId("projector-p-r1")).toBeVisible();
+
+  const straightAlignment = await page.evaluate(() => {
+    const l1 = document.querySelector('[data-testid="projector-p-l1"]');
+    const r1 = document.querySelector('[data-testid="projector-p-r1"]');
+    const t2 = document.querySelector('[data-testid="projector-p-t2"]');
+    const b2 = document.querySelector('[data-testid="projector-p-b2"]');
+    const cell00 = document.querySelector('[data-testid="cell-0-0"], [data-testid="clue-0-0"]');
+    if (!l1 || !r1 || !t2 || !b2 || !cell00?.parentElement) return null;
+    const boardRect = cell00.parentElement.getBoundingClientRect();
+    const cellSize = boardRect.width / 4;
+    const l1Cy = l1.getBoundingClientRect().top + l1.getBoundingClientRect().height / 2 - boardRect.top;
+    const r1Cy = r1.getBoundingClientRect().top + r1.getBoundingClientRect().height / 2 - boardRect.top;
+    const t2Cx = t2.getBoundingClientRect().left + t2.getBoundingClientRect().width / 2 - boardRect.left;
+    const b2Cx = b2.getBoundingClientRect().left + b2.getBoundingClientRect().width / 2 - boardRect.left;
+    // Left (y1 = 1.5 - 0.16) vs Right (y1 = 1.5 + 0.16) -> vertical separation = 0.32 * cellSize
+    const lrSepError = Math.abs((r1Cy - l1Cy) - 0.32 * cellSize);
+    // Top (x1 = 2.5 - 0.16) vs Bottom (x1 = 2.5 + 0.16) -> horizontal separation = 0.32 * cellSize
+    const tbSepError = Math.abs((b2Cx - t2Cx) - 0.32 * cellSize);
+    return { lrSepError, tbSepError };
+  });
+  expect(straightAlignment).not.toBeNull();
+  expect(straightAlignment!.lrSepError).toBeLessThan(1.5);
+  expect(straightAlignment!.tbSepError).toBeLessThan(1.5);
 });

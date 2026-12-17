@@ -791,7 +791,7 @@ export function OpticalBoard({
 
   // Exact 1-cell width in CSS based on board container width minus 2 edge tracks and 2 outer gaps (4px each)
   const cellUnitExpr = `(100cqw - ${edgeTrackNum * 2 + 8}px) / ${size}`;
-  const getCornerOffsetStyle = (
+  const getProjectorOffsetStyle = (
     p: Projector | undefined,
     baseX: number,
     baseY: number,
@@ -826,7 +826,7 @@ export function OpticalBoard({
         {/* Top-left corner (supports diagonal TL projector aligned to its offset beam) */}
         <div
           className="relative z-20 flex items-center justify-center"
-          style={getCornerOffsetStyle(tlProj, 0, 0)}
+          style={getProjectorOffsetStyle(tlProj, 0, 0)}
         >
           {tlProj ? (
             <ProjectorButton
@@ -846,7 +846,11 @@ export function OpticalBoard({
         {Array.from({ length: size }, (_, c) => {
           const p = projectorBySlot.get(`top-${c}`);
           return (
-            <div key={`top-${c}`} className="relative z-20 flex items-center justify-center">
+            <div
+              key={`top-${c}`}
+              className="relative z-20 flex items-center justify-center"
+              style={getProjectorOffsetStyle(p, c + 0.5, 0)}
+            >
               {p ? (
                 <ProjectorButton
                   projector={p}
@@ -866,7 +870,7 @@ export function OpticalBoard({
         {/* Top-right corner (supports diagonal TR projector aligned to its offset beam) */}
         <div
           className="relative z-20 flex items-center justify-center"
-          style={getCornerOffsetStyle(trProj, size, 0)}
+          style={getProjectorOffsetStyle(trProj, size, 0)}
         >
           {trProj ? (
             <ProjectorButton
@@ -889,7 +893,11 @@ export function OpticalBoard({
             <div
               key={`left-${r}`}
               className="relative z-20 flex items-center justify-center"
-              style={{ gridColumn: 1, gridRow: r + 2 }}
+              style={{
+                gridColumn: 1,
+                gridRow: r + 2,
+                ...getProjectorOffsetStyle(p, 0, r + 0.5),
+              }}
             >
               {p ? (
                 <ProjectorButton
@@ -1088,7 +1096,11 @@ export function OpticalBoard({
             <div
               key={`right-${r}`}
               className="relative z-20 flex items-center justify-center"
-              style={{ gridColumn: size + 2, gridRow: r + 2 }}
+              style={{
+                gridColumn: size + 2,
+                gridRow: r + 2,
+                ...getProjectorOffsetStyle(p, size, r + 0.5),
+              }}
             >
               {p ? (
                 <ProjectorButton
@@ -1112,7 +1124,7 @@ export function OpticalBoard({
           style={{
             gridColumn: 1,
             gridRow: size + 2,
-            ...getCornerOffsetStyle(blProj, 0, size),
+            ...getProjectorOffsetStyle(blProj, 0, size),
           }}
         >
           {blProj ? (
@@ -1136,7 +1148,11 @@ export function OpticalBoard({
             <div
               key={`bottom-${c}`}
               className="relative z-20 flex items-center justify-center"
-              style={{ gridColumn: c + 2, gridRow: size + 2 }}
+              style={{
+                gridColumn: c + 2,
+                gridRow: size + 2,
+                ...getProjectorOffsetStyle(p, c + 0.5, size),
+              }}
             >
               {p ? (
                 <ProjectorButton
@@ -1160,7 +1176,7 @@ export function OpticalBoard({
           style={{
             gridColumn: size + 2,
             gridRow: size + 2,
-            ...getCornerOffsetStyle(brProj, size, size),
+            ...getProjectorOffsetStyle(brProj, size, size),
           }}
         >
           {brProj ? (

@@ -5,6 +5,14 @@ test("mobile 390x844: interactive tutorial (3 steps), spare-block win, and Campa
 }) => {
   await page.goto("/");
 
+  // Verify standalone PWA manifest and service worker are served cleanly
+  const manifestRes = await page.request.get("/manifest.webmanifest");
+  expect(manifestRes.status()).toBe(200);
+  const manifestJson = await manifestRes.json();
+  expect(manifestJson.display).toBe("standalone");
+  const swRes = await page.request.get("/sw.js");
+  expect(swRes.status()).toBe(200);
+
   // First-time player starts directly on Interactive Tutorial Step 1/3
   await expect(page.getByTestId("mode-pill")).toContainText("Tutorial 1/3");
   await expect(page.getByTestId("tutorial-banner")).toContainText("Block a Beam");

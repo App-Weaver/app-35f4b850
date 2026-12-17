@@ -376,7 +376,7 @@ function BeamSvgOverlay({
   return (
     <svg
       viewBox={`0 0 ${vb} ${vb}`}
-      className="pointer-events-none absolute inset-0 z-10 h-full w-full overflow-hidden mix-blend-screen"
+      className="pointer-events-none absolute inset-0 z-10 h-full w-full overflow-visible mix-blend-screen"
       aria-hidden="true"
     >
       <defs>
@@ -401,6 +401,10 @@ function BeamSvgOverlay({
           const mag = Math.hypot(dx, dy) || 1;
           const ux = dx / mag;
           const uy = dy / mag;
+          const isDiag = dx !== 0 && dy !== 0;
+          const lead = isDiag ? 26 : 22;
+          const startX = x1 - ux * lead;
+          const startY = y1 - uy * lead;
           const endX = beam.terminated ? rawX2 + ux * 12 : rawX2;
           const endY = beam.terminated ? rawY2 + uy * 12 : rawY2;
           return (
@@ -408,8 +412,8 @@ function BeamSvgOverlay({
               key={`grad-${beam.projectorId}`}
               id={`vol-beam-${beam.projectorId}`}
               gradientUnits="userSpaceOnUse"
-              x1={x1}
-              y1={y1}
+              x1={startX}
+              y1={startY}
               x2={endX}
               y2={endY}
             >
@@ -442,17 +446,21 @@ function BeamSvgOverlay({
         const mag = Math.hypot(dx, dy) || 1;
         const ux = dx / mag;
         const uy = dy / mag;
+        const isDiagonal = dx !== 0 && dy !== 0;
+        // Start beam outside the grid directly at the projector's front condenser lens
+        const projectorLead = isDiagonal ? 26 : 22;
+        const startX = x1 - ux * projectorLead;
+        const startY = y1 - uy * projectorLead;
         // Extend beam tip to the physical near face of a blocking piece (12 units inside cell)
         const endX = beam.terminated ? rawX2 + ux * 12 : rawX2;
         const endY = beam.terminated ? rawY2 + uy * 12 : rawY2;
-        const len = Math.hypot(endX - x1, endY - y1);
+        const len = Math.hypot(endX - startX, endY - startY);
         const angle = (Math.atan2(uy, ux) * 180) / Math.PI;
         const isDimmed =
           focusedProjectorId !== null && focusedProjectorId !== beam.projectorId;
         const groupOpacity = isDimmed ? 0.1 : 1;
 
         // Uniform-width collimated beam shaft (slightly sleeker for diagonal beams so opposite-corner lanes stay clearly separated)
-        const isDiagonal = dx !== 0 && dy !== 0;
         const halfW = isDiagonal ? 11.5 : 15;
         const coreHalfW = isDiagonal ? 4.8 : 6.5;
 
@@ -463,7 +471,7 @@ function BeamSvgOverlay({
             style={{ opacity: groupOpacity, transition: "opacity 180ms ease-out" }}
           >
             {len > 1 && (
-              <g transform={`translate(${x1}, ${y1}) rotate(${angle})`}>
+              <g transform={`translate(${startX}, ${startY}) rotate(${angle})`}>
                 {/* Layer 1: Vivid colored atmospheric scatter glow */}
                 <rect
                   x={0}
@@ -868,15 +876,15 @@ export function OpticalBoard({
           );
         })}
 
-        {/* Interior Optical Board */}
+        {/* Interior Optical Board (overflow-visible so beams emerge directly from projector lenses) */}
         <div
-          className="relative overflow-hidden rounded-xl border border-slate-700/80 bg-[#070B14] shadow-[0_0_40px_rgba(0,0,0,0.8),inset_0_0_24px_rgba(0,0,0,0.75)]"
+          className="relative rounded-xl border border-slate-700/80 bg-[#070B14] shadow-[0_0_40px_rgba(0,0,0,0.8),inset_0_0_24px_rgba(0,0,0,0.75)]"
           style={{
             gridColumn: `2 / span ${size}`,
             gridRow: `2 / span ${size}`,
           }}
         >
-          {/* Soft volumetric projector spotlight shafts positioned beneath interactive pieces/crystals */}
+          {/* Soft volumetric projector spotlight shafts emerging from projector lenses */}
           <BeamSvgOverlay
             size={size}
             beams={simulation.beams}
@@ -892,7 +900,7 @@ export function OpticalBoard({
 
           {/* Interactive Cell Grid */}
           <div
-            className="relative z-20 grid h-full w-full"
+            className="relative z-20 grid h-full w-full overflow-hidden rounded-xl"
             style={{
               gridTemplateColumns: `repeat(${size}, minmax(0, 1fr))`,
               gridTemplateRows: `repeat(${size}, minmax(0, 1fr))`,

@@ -402,7 +402,7 @@ function BeamSvgOverlay({
           const ux = dx / mag;
           const uy = dy / mag;
           const isDiag = dx !== 0 && dy !== 0;
-          const lead = isDiag ? 26 : 22;
+          const lead = isDiag ? 34 : 22;
           const startX = x1 - ux * lead;
           const startY = y1 - uy * lead;
           const endX = beam.terminated ? rawX2 + ux * 12 : rawX2;
@@ -448,7 +448,7 @@ function BeamSvgOverlay({
         const uy = dy / mag;
         const isDiagonal = dx !== 0 && dy !== 0;
         // Start beam outside the grid directly at the projector's front condenser lens
-        const projectorLead = isDiagonal ? 26 : 22;
+        const projectorLead = isDiagonal ? 34 : 22;
         const startX = x1 - ux * projectorLead;
         const startY = y1 - uy * projectorLead;
         // Extend beam tip to the physical near face of a blocking piece (12 units inside cell)
@@ -774,7 +774,8 @@ export function OpticalBoard({
   };
 
   // Track size: compact outer emitter track + square interior board
-  const edgeTrackPx = size === 6 ? "30px" : "36px";
+  const edgeTrackNum = size === 6 ? 30 : 36;
+  const edgeTrackPx = `${edgeTrackNum}px`;
   const trackCols = `${edgeTrackPx} repeat(${size}, minmax(0, 1fr)) ${edgeTrackPx}`;
   const trackRows = `${edgeTrackPx} repeat(${size}, minmax(0, 1fr)) ${edgeTrackPx}`;
   const isCompact = size === 6;
@@ -782,6 +783,29 @@ export function OpticalBoard({
   const trProj = projectorBySlot.get("tr-0");
   const blProj = projectorBySlot.get("bl-0");
   const brProj = projectorBySlot.get("br-0");
+
+  const beamByProjectorId = new Map<string, BeamSegment>();
+  for (const b of simulation.beams) {
+    beamByProjectorId.set(b.projectorId, b);
+  }
+
+  // Exact 1-cell width in CSS based on board container width minus 2 edge tracks and 2 outer gaps (4px each)
+  const cellUnitExpr = `(100cqw - ${edgeTrackNum * 2 + 8}px) / ${size}`;
+  const getCornerOffsetStyle = (
+    p: Projector | undefined,
+    baseX: number,
+    baseY: number,
+  ): React.CSSProperties | undefined => {
+    if (!p) return undefined;
+    const beam = beamByProjectorId.get(p.id);
+    if (!beam) return undefined;
+    const ox = beam.x1 - baseX;
+    const oy = beam.y1 - baseY;
+    if (Math.abs(ox) < 1e-4 && Math.abs(oy) < 1e-4) return undefined;
+    return {
+      transform: `translate(calc(${ox} * ${cellUnitExpr}), calc(${oy} * ${cellUnitExpr}))`,
+    };
+  };
 
   return (
     <div
@@ -794,12 +818,16 @@ export function OpticalBoard({
       <div
         className="grid h-full w-full gap-1"
         style={{
+          containerType: "inline-size",
           gridTemplateColumns: trackCols,
           gridTemplateRows: trackRows,
         }}
       >
-        {/* Top-left corner (supports diagonal TL projector) */}
-        <div className="flex items-center justify-center">
+        {/* Top-left corner (supports diagonal TL projector aligned to its offset beam) */}
+        <div
+          className="relative z-20 flex items-center justify-center"
+          style={getCornerOffsetStyle(tlProj, 0, 0)}
+        >
           {tlProj ? (
             <ProjectorButton
               projector={tlProj}
@@ -818,7 +846,7 @@ export function OpticalBoard({
         {Array.from({ length: size }, (_, c) => {
           const p = projectorBySlot.get(`top-${c}`);
           return (
-            <div key={`top-${c}`} className="flex items-center justify-center">
+            <div key={`top-${c}`} className="relative z-20 flex items-center justify-center">
               {p ? (
                 <ProjectorButton
                   projector={p}
@@ -835,8 +863,11 @@ export function OpticalBoard({
           );
         })}
 
-        {/* Top-right corner (supports diagonal TR projector) */}
-        <div className="flex items-center justify-center">
+        {/* Top-right corner (supports diagonal TR projector aligned to its offset beam) */}
+        <div
+          className="relative z-20 flex items-center justify-center"
+          style={getCornerOffsetStyle(trProj, size, 0)}
+        >
           {trProj ? (
             <ProjectorButton
               projector={trProj}
@@ -857,7 +888,7 @@ export function OpticalBoard({
           return (
             <div
               key={`left-${r}`}
-              className="flex items-center justify-center"
+              className="relative z-20 flex items-center justify-center"
               style={{ gridColumn: 1, gridRow: r + 2 }}
             >
               {p ? (
@@ -1056,7 +1087,7 @@ export function OpticalBoard({
           return (
             <div
               key={`right-${r}`}
-              className="flex items-center justify-center"
+              className="relative z-20 flex items-center justify-center"
               style={{ gridColumn: size + 2, gridRow: r + 2 }}
             >
               {p ? (
@@ -1075,10 +1106,14 @@ export function OpticalBoard({
           );
         })}
 
-        {/* Bottom-left corner (supports diagonal BL projector) */}
+        {/* Bottom-left corner (supports diagonal BL projector aligned to its offset beam) */}
         <div
-          className="flex items-center justify-center"
-          style={{ gridColumn: 1, gridRow: size + 2 }}
+          className="relative z-20 flex items-center justify-center"
+          style={{
+            gridColumn: 1,
+            gridRow: size + 2,
+            ...getCornerOffsetStyle(blProj, 0, size),
+          }}
         >
           {blProj ? (
             <ProjectorButton
@@ -1100,7 +1135,7 @@ export function OpticalBoard({
           return (
             <div
               key={`bottom-${c}`}
-              className="flex items-center justify-center"
+              className="relative z-20 flex items-center justify-center"
               style={{ gridColumn: c + 2, gridRow: size + 2 }}
             >
               {p ? (
@@ -1119,10 +1154,14 @@ export function OpticalBoard({
           );
         })}
 
-        {/* Bottom-right corner (supports diagonal BR projector) */}
+        {/* Bottom-right corner (supports diagonal BR projector aligned to its offset beam) */}
         <div
-          className="flex items-center justify-center"
-          style={{ gridColumn: size + 2, gridRow: size + 2 }}
+          className="relative z-20 flex items-center justify-center"
+          style={{
+            gridColumn: size + 2,
+            gridRow: size + 2,
+            ...getCornerOffsetStyle(brProj, size, size),
+          }}
         >
           {brProj ? (
             <ProjectorButton

@@ -155,4 +155,40 @@ test("mobile 390x844: Prism Master 6x6 mode with diagonal beams, UV filter, and 
     .first()
     .evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(slitColor).toBe("rgb(203, 213, 225)");
+
+  // Switch to Master Level 4 (all 4 opposing corner diagonal projectors) and verify projector-to-beam alignment
+  await page.getByTestId("modes-button").click();
+  await page.getByTestId("mode-tab-master").click();
+  await page.getByTestId("master-level-4").click();
+  await expect(page.getByTestId("projector-m4-tl")).toBeVisible();
+  await expect(page.getByTestId("projector-m4-br")).toBeVisible();
+
+  const tlAlignment = await page.evaluate(() => {
+    const tlBtn = document.querySelector('[data-testid="projector-m4-tl"]');
+    const brBtn = document.querySelector('[data-testid="projector-m4-br"]');
+    const cell00 = document.querySelector('[data-testid="cell-0-0"], [data-testid="clue-0-0"]');
+    if (!tlBtn || !brBtn || !cell00) return null;
+    const tlRect = tlBtn.getBoundingClientRect();
+    const brRect = brBtn.getBoundingClientRect();
+    const boardEl = cell00.parentElement;
+    if (!boardEl) return null;
+    const boardRect = boardEl.getBoundingClientRect();
+    const cellSize = boardRect.width / 6;
+    // TL projector center relative to board top-left (0, 0)
+    const tlCx = tlRect.left + tlRect.width / 2 - boardRect.left;
+    const tlCy = tlRect.top + tlRect.height / 2 - boardRect.top;
+    // For opposing TL beam (ox = -0.13, oy = +0.13), y - x along the beam line equals +0.26 * cellSize
+    const expectedTlDiff = 0.26 * cellSize;
+    const tlErrorPx = Math.abs((tlCy - tlCx) - expectedTlDiff);
+    // BR projector center relative to board bottom-right (W, H)
+    const brCx = brRect.left + brRect.width / 2 - boardRect.right;
+    const brCy = brRect.top + brRect.height / 2 - boardRect.bottom;
+    // For opposing BR beam (ox = +0.13, oy = -0.13), y - x along the beam line equals -0.26 * cellSize
+    const expectedBrDiff = -0.26 * cellSize;
+    const brErrorPx = Math.abs((brCy - brCx) - expectedBrDiff);
+    return { tlErrorPx, brErrorPx };
+  });
+  expect(tlAlignment).not.toBeNull();
+  expect(tlAlignment!.tlErrorPx).toBeLessThan(1.5);
+  expect(tlAlignment!.brErrorPx).toBeLessThan(1.5);
 });

@@ -55,6 +55,83 @@ export function getCrystalCut(mask: ColorMask): {
   }
 }
 
+function NeonTubeGeometry({
+  cut,
+  stroke,
+  strokeWidth,
+  strokeOpacity = 1,
+  strokeDasharray,
+  filter,
+}: {
+  cut: CrystalCut;
+  stroke: string;
+  strokeWidth: number;
+  strokeOpacity?: number;
+  strokeDasharray?: string;
+  filter?: string;
+}) {
+  const common = {
+    fill: "none" as const,
+    stroke,
+    strokeWidth,
+    strokeOpacity,
+    strokeDasharray,
+    strokeLinejoin: "round" as const,
+    strokeLinecap: "round" as const,
+    filter,
+  };
+
+  switch (cut) {
+    case "square":
+      return (
+        <polygon
+          points="9,4.5 31,4.5 35.5,9 35.5,31 31,35.5 9,35.5 4.5,31 4.5,9"
+          {...common}
+        />
+      );
+    case "oval":
+      return <ellipse cx="20" cy="20" rx="13" ry="16" {...common} />;
+    case "trillion":
+      return <polygon points="20,4.5 35.5,32.5 4.5,32.5" {...common} />;
+    case "trillion_inv":
+      return (
+        <polygon
+          points="20,4.5 35.5,32.5 4.5,32.5"
+          transform="rotate(180 20 20)"
+          {...common}
+        />
+      );
+    case "diamond":
+      return <polygon points="20,3.5 33,20 20,36.5 7,20" {...common} />;
+    case "octagon":
+      return (
+        <polygon
+          points="13.5,4.5 26.5,4.5 35.5,13.5 35.5,26.5 26.5,35.5 13.5,35.5 4.5,26.5 4.5,13.5"
+          {...common}
+        />
+      );
+    case "prism_hex":
+      return (
+        <polygon points="20,3.5 33.5,11 33.5,29 20,36.5 6.5,29 6.5,11" {...common} />
+      );
+    case "emerald_hex":
+      return (
+        <polygon points="11.5,5 28.5,5 36,20 28.5,35 11.5,35 4,20" {...common} />
+      );
+    case "star":
+      return (
+        <polygon
+          points="20,3.5 24.5,12 34,8.5 30,17.5 36.5,22 28.5,25.5 32,34 23,30.5 20,36.5 17,30.5 8,34 11.5,25.5 3.5,22 10,17.5 6,8.5 15.5,12"
+          {...common}
+        />
+      );
+    case "socket":
+      return (
+        <polygon points="20,5 33,12.5 33,27.5 20,35 7,27.5 7,12.5" {...common} />
+      );
+  }
+}
+
 interface CrystalGemProps {
   mask: ColorMask;
   lit: boolean;
@@ -78,62 +155,57 @@ export function CrystalGem({
   const isObsidian = mask === 7;
   const isSupernova = mask === 15;
 
-  const baseHex = isShadow
-    ? "#334155"
-    : isObsidian
-      ? "#1E293B"
-      : isSupernova
-        ? "#E879F9"
-        : info.hex;
+  const gradId = `neon-sn-${mask}`;
+  const blurId = `neon-blur-${mask}`;
 
-  const strokeHex = isShadow
+  const tubeStroke = isShadow
     ? lit
-      ? "#CBD5E1"
+      ? "#34D399"
       : "#64748B"
     : isObsidian
-      ? "#F8FAFC"
+      ? lit
+        ? "#F8FAFC"
+        : "#94A3B8"
       : isSupernova
-        ? "#FFFFFF"
-        : lit
-          ? "#FFFFFF"
-          : info.hex;
+        ? `url(#${gradId})`
+        : info.hex;
 
-  // Unsolved crystals appear as translucent unlit cut glass; solved crystals ignite with full radiance
-  const bodyOpacity = isShadow ? 0.92 : lit ? 1 : 0.42;
-  const facetHighlightOpacity = lit ? 0.55 : 0.22;
-  const facetShadeOpacity = lit ? 0.28 : 0.48;
-
-  const glowStyle: React.CSSProperties = lit
+  const litFilterStyle: React.CSSProperties = lit
     ? {
         filter: isShadow
-          ? "drop-shadow(0 0 6px rgba(148,163,184,0.85))"
+          ? "drop-shadow(0 0 6px rgba(52,211,153,0.85))"
           : isObsidian
-            ? "drop-shadow(0 0 8px rgba(248,250,252,0.85))"
-            : `drop-shadow(0 0 6px ${info.hex}) drop-shadow(0 0 13px ${info.glow})`,
+            ? "drop-shadow(0 0 6px rgba(248,250,252,0.9)) drop-shadow(0 0 12px rgba(226,232,240,0.55))"
+            : isSupernova
+              ? "drop-shadow(0 0 7px rgba(232,121,249,0.95)) drop-shadow(0 0 14px rgba(0,229,255,0.7))"
+              : `drop-shadow(0 0 5px ${info.hex}) drop-shadow(0 0 12px ${info.glow})`,
       }
     : {
-        filter: "drop-shadow(0 2px 3px rgba(0,0,0,0.75))",
+        filter: "drop-shadow(0 2px 2px rgba(0,0,0,0.85))",
       };
 
   return (
     <div
       className={`relative inline-flex items-center justify-center transition-transform duration-200 ${
-        lit ? "scale-105" : "scale-95"
+        lit ? "scale-105" : "scale-100"
       } ${className}`}
       style={{ width: sizePx, height: sizePx }}
       data-crystal-cut={cut}
       data-crystal-lit={lit ? "true" : "false"}
+      data-neon-tube="true"
     >
-      {/* Animated radiant halo behind solved crystal */}
+      {/* Ambient neon wall-glow behind the tube ONLY when lit */}
       {lit && !isShadow && (
         <span
           aria-hidden="true"
-          className="animate-crystal-glow pointer-events-none absolute inset-[-4px] rounded-full"
+          className="animate-crystal-glow pointer-events-none absolute inset-[-5px] rounded-full"
           style={{
             background: isSupernova
               ? "conic-gradient(from 0deg, #00E5FF, #FF2A85, #FFE600, #A855F7, #00E5FF)"
-              : `radial-gradient(circle, ${info.glow} 0%, transparent 72%)`,
-            opacity: isSupernova ? 0.55 : 0.85,
+              : isObsidian
+                ? "radial-gradient(circle, rgba(248,250,252,0.45) 0%, transparent 72%)"
+                : `radial-gradient(circle, ${info.glow} 0%, transparent 72%)`,
+            opacity: isSupernova ? 0.5 : 0.78,
           }}
         />
       )}
@@ -143,12 +215,15 @@ export function CrystalGem({
         width={sizePx}
         height={sizePx}
         className="relative z-10 overflow-visible"
-        style={glowStyle}
+        style={litFilterStyle}
         aria-hidden="true"
       >
         <defs>
+          <filter id={blurId} x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="2.6" />
+          </filter>
           {isSupernova && (
-            <linearGradient id={`sn-grad-${mask}`} x1="0%" y1="0%" x2="100%" y2="100%">
+            <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
               <stop offset="0%" stopColor="#00E5FF" />
               <stop offset="33%" stopColor="#FF2A85" />
               <stop offset="66%" stopColor="#FFE600" />
@@ -157,309 +232,56 @@ export function CrystalGem({
           )}
         </defs>
 
-        {cut === "square" && (
-          <g>
-            {/* Princess / Emerald Cut Square Crystal */}
-            <polygon
-              points="7,3 33,3 37,7 37,33 33,37 7,37 3,33 3,7"
-              fill={baseHex}
-              fillOpacity={bodyOpacity}
-              stroke={strokeHex}
-              strokeWidth={lit ? 2 : 1.5}
-              strokeLinejoin="round"
-            />
-            {/* Top-left bright bevel */}
-            <polygon
-              points="7,3 33,3 28,11 12,11"
-              fill="#FFFFFF"
-              fillOpacity={facetHighlightOpacity}
-            />
-            <polygon
-              points="3,7 7,3 12,11 11,29 3,33"
-              fill="#FFFFFF"
-              fillOpacity={facetHighlightOpacity * 0.65}
-            />
-            {/* Bottom-right deep facet */}
-            <polygon
-              points="37,7 37,33 33,37 28,29 29,11"
-              fill="#020617"
-              fillOpacity={facetShadeOpacity}
-            />
-            {/* Inner table facet */}
-            <rect
-              x="11"
-              y="11"
-              width="18"
-              height="18"
-              rx="1.5"
-              fill="#FFFFFF"
-              fillOpacity={lit ? 0.34 : 0.12}
-              stroke="#FFFFFF"
-              strokeOpacity={lit ? 0.75 : 0.35}
-              strokeWidth="0.9"
-            />
-          </g>
+        {/* Layer 1: Dark mounted glass tube casing (gives realistic unlit hardware look) */}
+        <NeonTubeGeometry
+          cut={cut}
+          stroke="#060A14"
+          strokeWidth={6.6}
+          strokeOpacity={0.92}
+        />
+        <NeonTubeGeometry
+          cut={cut}
+          stroke="#1E293B"
+          strokeWidth={5.2}
+          strokeOpacity={0.85}
+        />
+
+        {/* Layer 2: Soft outer neon plasma halo (ONLY visible when lit!) */}
+        {lit && (
+          <NeonTubeGeometry
+            cut={cut}
+            stroke={tubeStroke}
+            strokeWidth={7.8}
+            strokeOpacity={0.62}
+            filter={`url(#${blurId})`}
+          />
         )}
 
-        {cut === "oval" && (
-          <g>
-            {/* Oval Cabochon / Brilliant Cut */}
-            <ellipse
-              cx="20"
-              cy="20"
-              rx="14"
-              ry="17"
-              fill={baseHex}
-              fillOpacity={bodyOpacity}
-              stroke={strokeHex}
-              strokeWidth={lit ? 2 : 1.5}
-            />
-            {/* Crown facet rays */}
-            <path
-              d="M20 3 L26 11 L20 20 L14 11 Z"
-              fill="#FFFFFF"
-              fillOpacity={facetHighlightOpacity}
-            />
-            <path
-              d="M20 37 L27 28 L20 20 L13 28 Z"
-              fill="#020617"
-              fillOpacity={facetShadeOpacity}
-            />
-            {/* Inner oval table */}
-            <ellipse
-              cx="20"
-              cy="19.5"
-              rx="7.5"
-              ry="10"
-              fill="#FFFFFF"
-              fillOpacity={lit ? 0.32 : 0.12}
-              stroke="#FFFFFF"
-              strokeOpacity={lit ? 0.75 : 0.35}
-              strokeWidth="0.9"
-            />
-            {/* Specular glint */}
-            <ellipse
-              cx="16.5"
-              cy="13.5"
-              rx="2.3"
-              ry="3.8"
-              transform="rotate(-18 16.5 13.5)"
-              fill="#FFFFFF"
-              fillOpacity={lit ? 0.78 : 0.32}
-            />
-          </g>
-        )}
+        {/* Layer 3: Colored glass / phosphor neon tube body (muted when unlit, vivid when lit) */}
+        <NeonTubeGeometry
+          cut={cut}
+          stroke={tubeStroke}
+          strokeWidth={3.4}
+          strokeOpacity={lit ? 1 : isShadow ? 0.55 : 0.62}
+          strokeDasharray={isShadow && !lit ? "3.2 2.4" : undefined}
+        />
 
-        {(cut === "trillion" || cut === "trillion_inv") && (
-          <g transform={cut === "trillion_inv" ? "rotate(180 20 20)" : undefined}>
-            {/* Trillion / Triangle Cut */}
-            <polygon
-              points="20,3 37,33 3,33"
-              fill={baseHex}
-              fillOpacity={bodyOpacity}
-              stroke={strokeHex}
-              strokeWidth={lit ? 2 : 1.5}
-              strokeLinejoin="round"
-            />
-            {/* Left light facet */}
-            <polygon
-              points="20,3 20,13 11,28 3,33"
-              fill="#FFFFFF"
-              fillOpacity={facetHighlightOpacity}
-            />
-            {/* Right dark facet */}
-            <polygon
-              points="20,3 37,33 29,28 20,13"
-              fill="#020617"
-              fillOpacity={facetShadeOpacity * 0.85}
-            />
-            {/* Center trillion table */}
-            <polygon
-              points="20,12 29,28 11,28"
-              fill="#FFFFFF"
-              fillOpacity={lit ? 0.34 : 0.12}
-              stroke="#FFFFFF"
-              strokeOpacity={lit ? 0.75 : 0.35}
-              strokeWidth="0.9"
-              strokeLinejoin="round"
-            />
-          </g>
-        )}
-
-        {cut === "diamond" && (
-          <g>
-            {/* Marquise / Lozenge Diamond Cut */}
-            <polygon
-              points="20,2 34,20 20,38 6,20"
-              fill={baseHex}
-              fillOpacity={bodyOpacity}
-              stroke={strokeHex}
-              strokeWidth={lit ? 2 : 1.5}
-              strokeLinejoin="round"
-            />
-            {/* Top-left bright facet */}
-            <polygon
-              points="20,2 20,11 13,20 6,20"
-              fill="#FFFFFF"
-              fillOpacity={facetHighlightOpacity}
-            />
-            {/* Bottom-right shaded facet */}
-            <polygon
-              points="34,20 20,38 20,29 27,20"
-              fill="#020617"
-              fillOpacity={facetShadeOpacity}
-            />
-            {/* Inner lozenge table */}
-            <polygon
-              points="20,10 27,20 20,30 13,20"
-              fill="#FFFFFF"
-              fillOpacity={lit ? 0.36 : 0.14}
-              stroke="#FFFFFF"
-              strokeOpacity={lit ? 0.78 : 0.35}
-              strokeWidth="0.9"
-              strokeLinejoin="round"
-            />
-          </g>
-        )}
-
-        {cut === "octagon" && (
-          <g>
-            {/* Octagon / Cushion Cut */}
-            <polygon
-              points="13,3 27,3 37,13 37,27 27,37 13,37 3,27 3,13"
-              fill={baseHex}
-              fillOpacity={bodyOpacity}
-              stroke={strokeHex}
-              strokeWidth={lit ? 2 : 1.5}
-              strokeLinejoin="round"
-            />
-            {/* Upper crown facets */}
-            <polygon
-              points="13,3 27,3 24,11 16,11"
-              fill="#FFFFFF"
-              fillOpacity={facetHighlightOpacity}
-            />
-            <polygon
-              points="3,13 13,3 16,11 11,16"
-              fill="#FFFFFF"
-              fillOpacity={facetHighlightOpacity * 0.75}
-            />
-            {/* Lower deep facets */}
-            <polygon
-              points="37,27 27,37 24,29 29,24"
-              fill="#020617"
-              fillOpacity={facetShadeOpacity}
-            />
-            {/* Inner octagon table */}
-            <polygon
-              points="16,11 24,11 29,16 29,24 24,29 16,29 11,24 11,16"
-              fill="#FFFFFF"
-              fillOpacity={lit ? 0.34 : 0.13}
-              stroke="#FFFFFF"
-              strokeOpacity={lit ? 0.75 : 0.35}
-              strokeWidth="0.9"
-              strokeLinejoin="round"
-            />
-          </g>
-        )}
-
-        {(cut === "prism_hex" || cut === "emerald_hex") && (
-          <g>
-            {/* Hexagonal Prism / Emerald Cut */}
-            <polygon
-              points={
-                cut === "prism_hex"
-                  ? "20,2 34,10 34,30 20,38 6,30 6,10"
-                  : "11,4 29,4 37,20 29,36 11,36 3,20"
-              }
-              fill={baseHex}
-              fillOpacity={bodyOpacity}
-              stroke={strokeHex}
-              strokeWidth={lit ? 2 : 1.5}
-              strokeLinejoin="round"
-            />
-            <polygon
-              points={
-                cut === "prism_hex"
-                  ? "20,2 34,10 26,14 14,14 6,10"
-                  : "11,4 29,4 24,12 16,12"
-              }
-              fill="#FFFFFF"
-              fillOpacity={facetHighlightOpacity}
-            />
-            <polygon
-              points={
-                cut === "prism_hex"
-                  ? "20,10 27,14 27,26 20,30 13,26 13,14"
-                  : "15,12 25,12 29,20 25,28 15,28 11,20"
-              }
-              fill="#FFFFFF"
-              fillOpacity={lit ? 0.34 : 0.13}
-              stroke="#FFFFFF"
-              strokeOpacity={lit ? 0.75 : 0.35}
-              strokeWidth="0.9"
-              strokeLinejoin="round"
-            />
-          </g>
-        )}
-
-        {cut === "star" && (
-          <g>
-            {/* 8-Point Radiant Star Cut (Obsidian / Supernova) */}
-            <polygon
-              points="20,2 25,11 35,7 31,17 38,22 29,26 33,35 23,31 20,38 17,31 7,35 11,26 2,22 9,17 5,7 15,11"
-              fill={isSupernova ? `url(#sn-grad-${mask})` : "#0F172A"}
-              fillOpacity={lit ? 1 : 0.65}
-              stroke={strokeHex}
-              strokeWidth={lit ? 1.8 : 1.4}
-              strokeLinejoin="round"
-            />
-            <circle
-              cx="20"
-              cy="20"
-              r="7.5"
-              fill="#FFFFFF"
-              fillOpacity={lit ? 0.35 : 0.14}
-              stroke="#FFFFFF"
-              strokeOpacity={lit ? 0.85 : 0.4}
-              strokeWidth="0.9"
-            />
-          </g>
-        )}
-
-        {cut === "socket" && (
-          <g>
-            {/* Dark Shadow Socket (wants 0 beams) */}
-            <polygon
-              points="20,4 34,12 34,28 20,36 6,28 6,12"
-              fill="#020617"
-              fillOpacity={0.95}
-              stroke={lit ? "#34D399" : "#64748B"}
-              strokeWidth={lit ? 2 : 1.5}
-              strokeDasharray={lit ? undefined : "3 2"}
-              strokeLinejoin="round"
-            />
-            <polygon
-              points="20,11 27,15 27,25 20,29 13,25 13,15"
-              fill="#0F172A"
-              stroke="#475569"
-              strokeWidth="0.9"
-            />
-          </g>
-        )}
+        {/* Layer 4: Incandescent white-hot inner neon filament when lit, or dim glass highlight when unlit */}
+        <NeonTubeGeometry
+          cut={cut}
+          stroke={lit ? "#FFFFFF" : "#CBD5E1"}
+          strokeWidth={lit ? 1.45 : 0.65}
+          strokeOpacity={lit ? (isShadow ? 0.65 : 0.94) : 0.24}
+          strokeDasharray={isShadow && !lit ? "3.2 2.4" : undefined}
+        />
       </svg>
 
-      {/* Optional high-contrast symbol overlay (Colorblind Symbols Mode or Shadow/Obsidian/Supernova) */}
+      {/* Optional high-contrast symbol overlay (Colorblind Symbols Mode or Shadow) */}
       {(symbolsMode || isShadow) && (
         <span
           className="pointer-events-none absolute z-20 font-black leading-none tracking-tighter select-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
           style={{
-            color:
-              (mask === 4 || mask === 1) && lit
-                ? "#020617"
-                : isShadow
-                  ? "#94A3B8"
-                  : "#FFFFFF",
+            color: isShadow ? (lit ? "#34D399" : "#94A3B8") : "#FFFFFF",
             fontSize:
               info.symbol.length >= 4
                 ? "7px"
@@ -474,7 +296,7 @@ export function CrystalGem({
         </span>
       )}
 
-      {/* Subtle emerald lock check badge when solved */}
+      {/* Subtle emerald lock check badge when lit */}
       {showCheck && lit && (
         <span
           aria-hidden="true"

@@ -160,7 +160,7 @@ export function CrystalGem({
 
   const tubeStroke = isShadow
     ? lit
-      ? "#34D399"
+      ? "#000000"
       : "#64748B"
     : isObsidian
       ? lit
@@ -173,7 +173,7 @@ export function CrystalGem({
   const litFilterStyle: React.CSSProperties = lit
     ? {
         filter: isShadow
-          ? "drop-shadow(0 0 6px rgba(52,211,153,0.85))"
+          ? "drop-shadow(0 0 3px rgba(0,0,0,0.95))"
           : isObsidian
             ? "drop-shadow(0 0 6px rgba(248,250,252,0.9)) drop-shadow(0 0 12px rgba(226,232,240,0.55))"
             : isSupernova
@@ -232,22 +232,30 @@ export function CrystalGem({
           )}
         </defs>
 
-        {/* Layer 1: Dark mounted glass tube casing (gives realistic unlit hardware look) */}
+        {/* Layer 1: Dark mounted glass tube casing (solid black fill when Shadow target is solved) */}
+        {isShadow && lit && (
+          <polygon
+            points="20,5 33,12.5 33,27.5 20,35 7,27.5 7,12.5"
+            fill="#000000"
+            stroke="#1E293B"
+            strokeWidth="1.2"
+          />
+        )}
         <NeonTubeGeometry
           cut={cut}
-          stroke="#060A14"
+          stroke={isShadow && lit ? "#000000" : "#060A14"}
           strokeWidth={6.6}
-          strokeOpacity={0.92}
+          strokeOpacity={0.95}
         />
         <NeonTubeGeometry
           cut={cut}
-          stroke="#1E293B"
+          stroke={isShadow && lit ? "#1E293B" : "#1E293B"}
           strokeWidth={5.2}
-          strokeOpacity={0.85}
+          strokeOpacity={isShadow && lit ? 0.9 : 0.85}
         />
 
-        {/* Layer 2: Soft outer neon plasma halo (ONLY visible when lit!) */}
-        {lit && (
+        {/* Layer 2: Soft outer neon plasma halo (ONLY visible when lit, never for Shadow!) */}
+        {lit && !isShadow && (
           <NeonTubeGeometry
             cut={cut}
             stroke={tubeStroke}
@@ -257,7 +265,7 @@ export function CrystalGem({
           />
         )}
 
-        {/* Layer 3: Colored glass / phosphor neon tube body (muted when unlit, vivid when lit) */}
+        {/* Layer 3: Colored glass / phosphor neon tube body (solid black when Shadow is solved) */}
         <NeonTubeGeometry
           cut={cut}
           stroke={tubeStroke}
@@ -266,14 +274,16 @@ export function CrystalGem({
           strokeDasharray={isShadow && !lit ? "3.2 2.4" : undefined}
         />
 
-        {/* Layer 4: Incandescent white-hot inner neon filament when lit, or dim glass highlight when unlit */}
-        <NeonTubeGeometry
-          cut={cut}
-          stroke={lit ? "#FFFFFF" : "#CBD5E1"}
-          strokeWidth={lit ? 1.45 : 0.65}
-          strokeOpacity={lit ? (isShadow ? 0.65 : 0.94) : 0.24}
-          strokeDasharray={isShadow && !lit ? "3.2 2.4" : undefined}
-        />
+        {/* Layer 4: Incandescent white-hot inner neon filament when lit, or dim glass highlight when unlit (none for solved black Shadow) */}
+        {!(isShadow && lit) && (
+          <NeonTubeGeometry
+            cut={cut}
+            stroke={lit ? "#FFFFFF" : "#CBD5E1"}
+            strokeWidth={lit ? 1.45 : 0.65}
+            strokeOpacity={lit ? 0.94 : 0.24}
+            strokeDasharray={isShadow && !lit ? "3.2 2.4" : undefined}
+          />
+        )}
       </svg>
 
       {/* Optional high-contrast symbol overlay (Colorblind Symbols Mode or Shadow) */}
@@ -281,7 +291,7 @@ export function CrystalGem({
         <span
           className="pointer-events-none absolute z-20 font-black leading-none tracking-tighter select-none drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
           style={{
-            color: isShadow ? (lit ? "#34D399" : "#94A3B8") : "#FFFFFF",
+            color: isShadow ? (lit ? "#475569" : "#94A3B8") : "#FFFFFF",
             fontSize:
               info.symbol.length >= 4
                 ? "7px"

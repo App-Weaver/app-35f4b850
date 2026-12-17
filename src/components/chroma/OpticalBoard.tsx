@@ -381,10 +381,10 @@ function BeamSvgOverlay({
     >
       <defs>
         <filter id="beam-volumetric-blur" x="-30%" y="-30%" width="160%" height="160%">
-          <feGaussianBlur stdDeviation="9" />
+          <feGaussianBlur stdDeviation="6" />
         </filter>
         <filter id="beam-soft-blur" x="-25%" y="-25%" width="150%" height="150%">
-          <feGaussianBlur stdDeviation="3.5" />
+          <feGaussianBlur stdDeviation="2.5" />
         </filter>
         {beams.map((beam) => {
           const info = COLOR_INFO[beam.color];
@@ -413,13 +413,13 @@ function BeamSvgOverlay({
               x2={endX}
               y2={endY}
             >
-              <stop offset="0%" stopColor={info.hex} stopOpacity="0.88" />
-              <stop offset="18%" stopColor={info.hex} stopOpacity="0.62" />
-              <stop offset="85%" stopColor={info.hex} stopOpacity="0.48" />
+              <stop offset="0%" stopColor={info.hex} stopOpacity="0.62" />
+              <stop offset="18%" stopColor={info.hex} stopOpacity="0.44" />
+              <stop offset="85%" stopColor={info.hex} stopOpacity="0.34" />
               <stop
                 offset="100%"
                 stopColor={info.hex}
-                stopOpacity={beam.terminated ? "0.78" : "0.34"}
+                stopOpacity={beam.terminated ? "0.55" : "0.24"}
               />
             </linearGradient>
           );
@@ -451,11 +451,9 @@ function BeamSvgOverlay({
           focusedProjectorId !== null && focusedProjectorId !== beam.projectorId;
         const groupOpacity = isDimmed ? 0.1 : 1;
 
-        // Tapered spotlight shaft polygon in beam-local coordinates (origin at projector lens, +X along beam)
-        const startHalfW = 16;
-        const endHalfW = Math.min(34, 18 + len * 0.045);
-        const coreStartHalfW = 7;
-        const coreEndHalfW = Math.min(18, 9 + len * 0.025);
+        // Uniform-width collimated beam shaft (does not widen with distance)
+        const halfW = 16;
+        const coreHalfW = 7;
 
         return (
           <g
@@ -465,27 +463,36 @@ function BeamSvgOverlay({
           >
             {len > 1 && (
               <g transform={`translate(${x1}, ${y1}) rotate(${angle})`}>
-                {/* Layer 1: Wide atmospheric scatter cone */}
-                <polygon
-                  points={`0,${-startHalfW - 8} ${len},${-endHalfW - 10} ${len},${endHalfW + 10} 0,${startHalfW + 8}`}
+                {/* Layer 1: Restrained atmospheric scatter glow */}
+                <rect
+                  x={0}
+                  y={-(halfW + 6)}
+                  width={len}
+                  height={(halfW + 6) * 2}
                   fill={info.hex}
-                  fillOpacity={0.22}
+                  fillOpacity={0.13}
                   filter="url(#beam-volumetric-blur)"
                 />
 
-                {/* Layer 2: Main collimated volumetric light cone */}
-                <polygon
-                  points={`0,${-startHalfW} ${len},${-endHalfW} ${len},${endHalfW} 0,${startHalfW}`}
+                {/* Layer 2: Uniform collimated light shaft */}
+                <rect
+                  x={0}
+                  y={-halfW}
+                  width={len}
+                  height={halfW * 2}
                   fill={info.hex}
-                  fillOpacity={0.34}
+                  fillOpacity={0.23}
                   filter="url(#beam-soft-blur)"
                 />
 
-                {/* Layer 3: Luminous inner spotlight shaft */}
-                <polygon
-                  points={`0,${-coreStartHalfW} ${len},${-coreEndHalfW} ${len},${coreEndHalfW} 0,${coreStartHalfW}`}
+                {/* Layer 3: Soft inner core */}
+                <rect
+                  x={0}
+                  y={-coreHalfW}
+                  width={len}
+                  height={coreHalfW * 2}
                   fill="#FFFFFF"
-                  fillOpacity={0.24}
+                  fillOpacity={0.15}
                   filter="url(#beam-soft-blur)"
                 />
 
@@ -496,8 +503,8 @@ function BeamSvgOverlay({
                   x2={len}
                   y2={0}
                   stroke={`url(#vol-beam-${beam.projectorId})`}
-                  strokeWidth={10}
-                  strokeOpacity={0.55}
+                  strokeWidth={8}
+                  strokeOpacity={0.42}
                   strokeLinecap="butt"
                 />
                 <line
@@ -506,8 +513,8 @@ function BeamSvgOverlay({
                   x2={len}
                   y2={0}
                   stroke="#FFFFFF"
-                  strokeWidth={2.5}
-                  strokeOpacity={0.42}
+                  strokeWidth={2}
+                  strokeOpacity={0.32}
                   strokeDasharray="14 28"
                   strokeLinecap="round"
                   className="beam-pulse-line"

@@ -19,6 +19,26 @@ test("mobile 390x844: interactive tutorial (3 steps), spare-block win, and Campa
   const beamLineCount = await page.locator("svg line").count();
   expect(beamLineCount).toBeGreaterThanOrEqual(6);
 
+  // Prominent Key button sits directly above the item palette (and old header ? icon is gone)
+  await expect(page.getByTestId("guide-button")).toHaveCount(0);
+  const keyBtn = page.getByTestId("key-button");
+  await expect(keyBtn).toBeVisible();
+  const keyBox = await keyBtn.boundingBox();
+  const toolBox = await page.getByTestId("tool-blocker").boundingBox();
+  expect(keyBox && toolBox && keyBox.y < toolBox.y).toBe(true);
+
+  // Open Optical Key and inspect expanded Colors, Items & Slits, and Rules & Stack tabs
+  await keyBtn.click();
+  const keyDialog = page.getByRole("dialog", { name: "Optical Key and Reference" });
+  await expect(keyDialog).toBeVisible();
+  await expect(keyDialog).toContainText("Standard CMY Spectrum");
+  await page.getByTestId("key-tab-items").click();
+  await expect(keyDialog).toContainText("Directional Slits (Neutral Gray)");
+  await page.getByTestId("key-tab-rules").click();
+  await expect(keyDialog).toContainText("Stacking Items (Prism Master 6×6)");
+  await page.getByRole("button", { name: "Close key" }).click();
+  await expect(keyDialog).toHaveCount(0);
+
   // Step 1: Place only 1 of 2 available blockers at (1,0) -> solves immediately without placing all blocks!
   await page.getByTestId("cell-1-0").click();
   await expect(page.getByTestId("tutorial-next")).toBeVisible();
@@ -105,4 +125,12 @@ test("mobile 390x844: Prism Master 6x6 mode with diagonal beams, UV filter, and 
   // 1-tap advance to Master Level 2 (Slit Intersection)
   await page.getByTestId("win-primary-action").click();
   await expect(page.getByTestId("mode-pill")).toContainText("M2 · Slit Intersection");
+
+  // Verify directional slits (H-Slit, X-Slit) render with neutral gray swatches (#CBD5E1 -> rgb(203, 213, 225))
+  const slitColor = await page
+    .getByTestId("tool-slit_h")
+    .locator("span")
+    .first()
+    .evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(slitColor).toBe("rgb(203, 213, 225)");
 });

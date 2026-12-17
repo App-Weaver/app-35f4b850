@@ -342,4 +342,36 @@ describe("Prism Master Mode (6x6, Diagonal Beams, UV Spectrum, New Items & Stack
     expect(a.clues).not.toEqual(c.clues);
     expect(simulateBoard(a, a.solution ?? {}).isSolved).toBe(true);
   });
+
+  it("starts with most clue intersections unsolved across Campaign, Master, Daily, and Endless", () => {
+    const violations: string[] = [];
+    const checkMajorityUnsolved = (spec: PuzzleSpec, label: string) => {
+      const sim = simulateBoard(spec, {});
+      const satisfied = sim.clueStatus.filter((c) => c.satisfied).length;
+      const unsolved = sim.clueStatus.length - satisfied;
+      if (unsolved <= satisfied) {
+        violations.push(`${label}: ${satisfied}/${sim.clueStatus.length} pre-solved`);
+      }
+    };
+
+    for (const lvl of CAMPAIGN_LEVELS) {
+      checkMajorityUnsolved(lvl, `Campaign L${lvl.levelNumber} (${lvl.title})`);
+    }
+    for (const lvl of MASTER_LEVELS) {
+      checkMajorityUnsolved(lvl, `Master M${lvl.levelNumber} (${lvl.title})`);
+    }
+    checkMajorityUnsolved(generateDailyPuzzle("2026-12-17"), "Daily 2026-12-17");
+    for (const diff of ["easy", "medium", "hard"] as const) {
+      for (let i = 0; i < 5; i++) {
+        checkMajorityUnsolved(
+          generatePuzzle({ difficulty: diff, seed: `uns-${diff}-${i}`, mode: "endless" }),
+          `Endless ${diff} #${i}`,
+        );
+      }
+    }
+    for (let i = 0; i < 5; i++) {
+      checkMajorityUnsolved(generateMasterPuzzle(`uns-master-${i}`), `Endless Master #${i}`);
+    }
+    expect(violations).toEqual([]);
+  });
 });

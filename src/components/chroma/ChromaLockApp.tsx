@@ -3,10 +3,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  BookOpen,
   ChevronDown,
   Cloud,
   Eraser,
-  HelpCircle,
   Layers,
   Lightbulb,
   LogIn,
@@ -792,17 +792,6 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
             ▲●■
           </button>
 
-          {/* CMY Mixing Guide */}
-          <button
-            type="button"
-            data-testid="guide-button"
-            aria-label="CMY mixing guide"
-            onClick={() => setShowGuide(true)}
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900/80 text-slate-300 transition hover:border-slate-500 hover:text-white active:scale-95"
-          >
-            <HelpCircle className="h-4 w-4" />
-          </button>
-
           {/* Audio Mute */}
           <button
             type="button"
@@ -1034,7 +1023,27 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
 
       {/* Bottom One-Thumb Control Dock (lower 40% thumb zone, >=44px touch targets) */}
       <footer className="shrink-0 border-t border-slate-800/80 bg-[#0B0F1A]/95 px-3 pt-2 pb-[max(0.65rem,env(safe-area-inset-bottom))] backdrop-blur-md">
-        <div className="mx-auto flex w-full max-w-md flex-col gap-2">
+        <div className="mx-auto flex w-full max-w-md flex-col gap-1.5">
+          {/* Prominent Key Button above Items */}
+          <button
+            type="button"
+            data-testid="key-button"
+            aria-label="Open Optical Key"
+            onClick={() => setShowGuide(true)}
+            className="flex min-h-[38px] w-full items-center justify-between rounded-xl border border-cyan-400/40 bg-gradient-to-r from-cyan-500/15 via-slate-900/90 to-violet-500/15 px-3 py-1.5 text-left transition hover:border-cyan-300/70 hover:from-cyan-500/25 hover:to-violet-500/25 active:scale-[0.985]"
+          >
+            <span className="flex items-center gap-2">
+              <BookOpen className="h-4 w-4 text-cyan-300" />
+              <span className="text-xs font-extrabold tracking-wide text-white">Key</span>
+              <span className="text-[11px] font-medium text-slate-300">
+                Colors · Filters · Gray Slits · Stacking
+              </span>
+            </span>
+            <span className="rounded-md border border-cyan-400/35 bg-cyan-400/15 px-1.5 py-0.5 text-[10px] font-bold text-cyan-200">
+              Open
+            </span>
+          </button>
+
           {/* Tool Palette */}
           <div className="flex items-center justify-center gap-1.5 overflow-x-auto">
             {availablePlaceables.map((piece) => {

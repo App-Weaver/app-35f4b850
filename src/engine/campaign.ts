@@ -270,7 +270,7 @@ const BLUEPRINTS: CuratedBlueprint[] = [
       { id: "p-t1", edge: "top", index: 1, color: COLOR_C },
       { id: "p-l1", edge: "left", index: 1, color: COLOR_M },
       { id: "p-t3", edge: "top", index: 3, color: COLOR_M },
-      { id: "p-l3", edge: "left", index: 3, color: COLOR_Y },
+      { id: "p-r3", edge: "right", index: 3, color: COLOR_Y },
       { id: "p-b2", edge: "bottom", index: 2, color: COLOR_Y },
       { id: "p-r2", edge: "right", index: 2, color: COLOR_C },
     ],
@@ -280,16 +280,15 @@ const BLUEPRINTS: CuratedBlueprint[] = [
       "2,2": "filter_y",
     },
     clueCoords: [
-      [1, 0], // Magenta
-      [1, 2], // Yellow (from bottom-2; left-1 Magenta blocked at (1,1))
-      [2, 0], // Shadow (0) -> forces right-2 Cyan blocked at (2,2)!
-      [2, 1], // Cyan (from top-1 passing (1,1))
-      [0, 2], // Yellow (from bottom-2 passing (2,2)!)
+      [1, 0], // Magenta (keeps (1,0) open)
+      [1, 2], // Yellow (UNSOLVED: left-1 Magenta blocked at (1,1))
+      [1, 4], // Shadow (UNSOLVED: left-1 Magenta blocked at (1,1))
+      [2, 0], // Shadow (UNSOLVED: right-2 Cyan blocked at (2,2))
       [2, 3], // Blue (C+M; keeps right-2 Cyan open to (2,3))
-      [3, 1], // Green (C+Y; keeps left-3 Yellow open past (3,0), forcing filter_m to (3,3)!)
-      [3, 2], // Yellow (keeps left-3 Yellow open to (3,2))
-      [3, 4], // Shadow (0) (left-3 Yellow blocked at (3,3))
-      [4, 3], // Magenta (from top-3 passing (3,3)!)
+      [3, 0], // Shadow (UNSOLVED: right-3 Yellow blocked at (3,3))
+      [3, 1], // Cyan (UNSOLVED: right-3 Yellow blocked at (3,3), top-1 Cyan passes (1,1))
+      [3, 4], // Yellow (keeps right-3 Yellow open at (3,4))
+      [4, 3], // Magenta (top-3 Magenta passes (3,3))
     ],
   },
 ];

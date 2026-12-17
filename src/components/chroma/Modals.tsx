@@ -29,135 +29,266 @@ import {
 const CMY_MASKS: ColorMask[] = [0, 1, 2, 4, 3, 5, 6, 7];
 const UV_MASKS: ColorMask[] = [8, 9, 10, 11, 12, 13, 14, 15];
 
+function MaskRow({ mask }: { mask: ColorMask }) {
+  const info = COLOR_INFO[mask];
+  const isObsidian = mask === 7;
+  const isSupernova = mask === 15;
+  const isShadow = mask === 0;
+  return (
+    <div className="flex items-center gap-2.5 rounded-xl border border-slate-800 bg-slate-900/75 px-2.5 py-2">
+      <span
+        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[9px] font-black"
+        style={
+          isSupernova
+            ? {
+                background:
+                  "conic-gradient(from 0deg, #00E5FF, #FF2A85, #FFE600, #A855F7, #00E5FF)",
+                boxShadow: "0 0 0 2px #FFFFFF",
+                color: "#FFFFFF",
+              }
+            : isObsidian
+              ? {
+                  background: "#0f172a",
+                  boxShadow: "0 0 0 2px #F8FAFC",
+                  color: "#FFFFFF",
+                }
+              : isShadow
+                ? {
+                    background: "#020617",
+                    boxShadow: "0 0 0 1.5px #64748B",
+                    color: "#94A3B8",
+                  }
+                : {
+                    background: info.hex,
+                    boxShadow: `0 0 10px ${info.glow}`,
+                    color: mask === 1 || mask === 4 ? "#020617" : "#FFFFFF",
+                  }
+        }
+      >
+        {info.symbol}
+      </span>
+      <div className="min-w-0">
+        <div className="truncate text-xs font-semibold text-white">{info.name}</div>
+        <div className="truncate text-[11px] text-slate-400">{info.recipe}</div>
+      </div>
+    </div>
+  );
+}
+
 export function CmyGuideModal({ onClose }: { onClose: () => void }) {
-  const [tab, setTab] = useState<"cmy" | "uv">("cmy");
-  const masks = tab === "cmy" ? CMY_MASKS : UV_MASKS;
+  const [tab, setTab] = useState<"colors" | "items" | "rules">("colors");
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="CMY Color Mixing Guide"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      aria-label="Optical Key and Reference"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
-        className="animate-modal-enter w-full max-w-md rounded-2xl border border-slate-700/80 bg-[#0E1525] p-5 shadow-2xl"
+        className="animate-modal-enter flex max-h-[86dvh] w-full max-w-md flex-col rounded-2xl border border-slate-700/80 bg-[#0E1525] p-4 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-3 flex shrink-0 items-center justify-between">
           <div>
-            <h2 className="text-base font-bold text-white">Optical Mixing Guide</h2>
+            <h2 className="text-base font-extrabold text-white">Optical Key</h2>
             <p className="text-xs text-slate-400">
-              {tab === "cmy"
-                ? "Standard CMY: 3 primaries → 8 optical states"
-                : "Master Mode: +Ultraviolet (◆) → 16 states & stacking"}
+              Colors, items, neutral slits, stacking &amp; board rules
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close guide"
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700 bg-slate-800/80 text-slate-300 hover:bg-slate-700"
+            aria-label="Close key"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700 bg-slate-800/80 text-slate-300 transition hover:bg-slate-700 active:scale-95"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="mb-3 grid grid-cols-2 gap-1.5 rounded-xl bg-slate-900/90 p-1">
-          <button
-            type="button"
-            onClick={() => setTab("cmy")}
-            className={`min-h-[36px] rounded-lg text-xs font-semibold transition ${
-              tab === "cmy"
-                ? "bg-cyan-400/20 text-cyan-300 ring-1 ring-cyan-400/40"
-                : "text-slate-400 hover:text-slate-200"
-            }`}
-          >
-            CMY (8 States)
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("uv")}
-            className={`min-h-[36px] rounded-lg text-xs font-semibold transition ${
-              tab === "uv"
-                ? "bg-violet-400/20 text-violet-300 ring-1 ring-violet-400/40"
-                : "text-slate-400 hover:text-slate-200"
-            }`}
-          >
-            Master + UV (16)
-          </button>
+        {/* 3-Tab Reference Switcher */}
+        <div className="mb-3 grid shrink-0 grid-cols-3 gap-1 rounded-xl bg-slate-900/90 p-1">
+          {(
+            [
+              { id: "colors", label: "Colors (16)" },
+              { id: "items", label: "Items & Slits" },
+              { id: "rules", label: "Rules & Stack" },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              data-testid={`key-tab-${t.id}`}
+              onClick={() => setTab(t.id)}
+              className={`min-h-[38px] rounded-lg text-xs font-semibold transition ${
+                tab === t.id
+                  ? "bg-cyan-400/20 text-cyan-200 ring-1 ring-cyan-400/45"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          {masks.map((mask) => {
-            const info = COLOR_INFO[mask];
-            const isObsidian = mask === 7;
-            const isSupernova = mask === 15;
-            const isShadow = mask === 0;
-            return (
-              <div
-                key={mask}
-                className="flex items-center gap-2.5 rounded-xl border border-slate-800 bg-slate-900/75 px-3 py-2"
-              >
-                <span
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[9px] font-black"
-                  style={
-                    isSupernova
-                      ? {
-                          background:
-                            "conic-gradient(from 0deg, #00E5FF, #FF2A85, #FFE600, #A855F7, #00E5FF)",
-                          boxShadow: "0 0 0 2px #FFFFFF",
-                          color: "#FFFFFF",
-                        }
-                      : isObsidian
-                        ? {
-                            background: "#0f172a",
-                            boxShadow: "0 0 0 2px #F8FAFC",
-                            color: "#FFFFFF",
-                          }
-                        : isShadow
-                          ? {
-                              background: "#020617",
-                              boxShadow: "0 0 0 1.5px #64748B",
-                              color: "#94A3B8",
-                            }
-                          : {
-                              background: info.hex,
-                              boxShadow: `0 0 10px ${info.glow}`,
-                              color: mask === 1 || mask === 4 ? "#020617" : "#FFFFFF",
-                            }
-                  }
-                >
-                  {info.symbol}
-                </span>
-                <div className="min-w-0">
-                  <div className="truncate text-xs font-semibold text-white">
-                    {info.name}
-                  </div>
-                  <div className="truncate text-[11px] text-slate-400">
-                    {info.recipe}
-                  </div>
+        {/* Scrollable Body */}
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-0.5">
+          {tab === "colors" && (
+            <>
+              <div>
+                <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-cyan-300">
+                  Standard CMY Spectrum (8 States)
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {CMY_MASKS.map((mask) => (
+                    <MaskRow key={mask} mask={mask} />
+                  ))}
                 </div>
               </div>
-            );
-          })}
-        </div>
 
-        <div className="mt-3 rounded-xl border border-slate-800 bg-slate-900/60 p-3 text-xs text-slate-300">
-          {tab === "cmy" ? (
-            <>
-              <strong className="text-cyan-300">Filters:</strong> Cyan Filter (▲) passes Cyan
-              and blocks Magenta &amp; Yellow. Long-press or right-click any tile to place a{" "}
-              <span className="font-mono text-slate-100">·</span> Safe pencil mark.
+              <div>
+                <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-violet-300">
+                  Master Ultraviolet Spectrum (+◆ UV)
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {UV_MASKS.map((mask) => (
+                    <MaskRow key={mask} mask={mask} />
+                  ))}
+                </div>
+              </div>
             </>
-          ) : (
-            <>
-              <strong className="text-violet-300">Stacking &amp; Slits:</strong> In Master Mode,
-              tap a filtered tile with a second filter or directional slit (═ H, ║ V, ╳ Diag) to{" "}
-              <strong className="text-white">stack up to 2 items</strong> on one spot — beams
-              pass if <em>either</em> stacked item allows them.
-            </>
+          )}
+
+          {tab === "items" && (
+            <div className="space-y-2">
+              <div className="rounded-xl border border-slate-800 bg-slate-900/75 p-3">
+                <div className="mb-1 flex items-center gap-2">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-md border border-slate-500 bg-slate-800 text-xs font-black text-slate-300">
+                    ■
+                  </span>
+                  <span className="text-xs font-bold text-white">Opaque Blocker</span>
+                </div>
+                <p className="text-[11px] leading-relaxed text-slate-300">
+                  Stops <strong className="text-white">every beam</strong> regardless of color or
+                  direction. Cannot be stacked with other items.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-slate-800 bg-slate-900/75 p-3">
+                <div className="mb-1.5 flex items-center gap-2">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-md border-2 border-cyan-400 bg-slate-950 text-[10px] font-black text-cyan-300">
+                    ▲
+                  </span>
+                  <span className="flex h-6 w-6 items-center justify-center rounded-md border-2 border-pink-500 bg-slate-950 text-[10px] font-black text-pink-400">
+                    ●
+                  </span>
+                  <span className="flex h-6 w-6 items-center justify-center rounded-md border-2 border-yellow-400 bg-slate-950 text-[10px] font-black text-yellow-300">
+                    ■
+                  </span>
+                  <span className="flex h-6 w-6 items-center justify-center rounded-md border-2 border-violet-400 bg-slate-950 text-[10px] font-black text-violet-300">
+                    ◆
+                  </span>
+                  <span className="text-xs font-bold text-white">Color Pass Filters</span>
+                </div>
+                <p className="text-[11px] leading-relaxed text-slate-300">
+                  Allows <strong className="text-white">only its matching beam color</strong> to
+                  pass through from any direction (straight or diagonal) and blocks all other
+                  colors.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-slate-700/80 bg-slate-900/80 p-3">
+                <div className="mb-1.5 flex items-center gap-2">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-md border-2 border-slate-300 bg-slate-950 text-xs font-black text-slate-200">
+                    ═
+                  </span>
+                  <span className="flex h-6 w-6 items-center justify-center rounded-md border-2 border-slate-300 bg-slate-950 text-xs font-black text-slate-200">
+                    ║
+                  </span>
+                  <span className="flex h-6 w-6 items-center justify-center rounded-md border-2 border-slate-300 bg-slate-950 text-xs font-black text-slate-200">
+                    ╳
+                  </span>
+                  <span className="text-xs font-bold text-white">
+                    Directional Slits (Neutral Gray)
+                  </span>
+                </div>
+                <ul className="space-y-1 text-[11px] leading-relaxed text-slate-300">
+                  <li>
+                    <strong className="text-slate-100">═ H-Slit:</strong> Passes{" "}
+                    <em>horizontal</em> beams (→ ←) of any color; blocks vertical &amp; diagonal.
+                  </li>
+                  <li>
+                    <strong className="text-slate-100">║ V-Slit:</strong> Passes{" "}
+                    <em>vertical</em> beams (↓ ↑) of any color; blocks horizontal &amp; diagonal.
+                  </li>
+                  <li>
+                    <strong className="text-slate-100">╳ X-Slit:</strong> Passes{" "}
+                    <em>45° diagonal</em> beams (↘ ↙ ↗ ↖) of any color; blocks straight beams.
+                  </li>
+                </ul>
+              </div>
+
+              <div className="rounded-xl border border-slate-800 bg-slate-900/75 p-3">
+                <div className="mb-1 flex items-center gap-2">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full border border-slate-500 bg-slate-800 text-sm font-black text-slate-200">
+                    ·
+                  </span>
+                  <span className="text-xs font-bold text-white">Safe Mark &amp; Clear</span>
+                </div>
+                <p className="text-[11px] leading-relaxed text-slate-300">
+                  Place a <strong className="text-white">Safe (·)</strong> pencil mark (or
+                  long-press / right-click any tile) to note empty tiles. Use{" "}
+                  <strong className="text-white">Clear</strong> to remove all items on a tile.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {tab === "rules" && (
+            <div className="space-y-2.5 text-xs text-slate-300">
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/25 p-3">
+                <div className="mb-1 font-bold text-emerald-300">How to Solve a Lock</div>
+                <p className="text-[11px] leading-relaxed">
+                  Every circular <strong className="text-white">Clue Jewel</strong> shows its
+                  target light color. A green ring &amp; <strong className="text-emerald-300">✓</strong>{" "}
+                  means that clue is locked. The puzzle solves as soon as{" "}
+                  <strong className="text-white">all clues match</strong> — you do not have to
+                  place every item in your tray.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-violet-500/35 bg-violet-950/25 p-3">
+                <div className="mb-1 font-bold text-violet-300">
+                  Stacking Items (Prism Master 6×6)
+                </div>
+                <p className="text-[11px] leading-relaxed">
+                  Tap a tile that already has a filter or gray slit while holding a{" "}
+                  <strong className="text-white">second different filter or slit</strong> to stack
+                  both on one spot (<span className="font-bold text-violet-300">×2</span> badge).
+                  A beam passes a stack if <strong className="text-white">either</strong> stacked
+                  item allows it (Dual-Pass). Tap with an existing item to pop it back out.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-slate-800 bg-slate-900/75 p-3">
+                <div className="mb-1 font-bold text-cyan-300">Board Inspection Controls</div>
+                <ul className="space-y-1 text-[11px] leading-relaxed">
+                  <li>
+                    <strong className="text-white">Tap any Clue Jewel:</strong> Shows its target
+                    color, current color, and exact beams to block or unblock.
+                  </li>
+                  <li>
+                    <strong className="text-white">Tap any Border Emitter:</strong> Spotlights
+                    that single ray and dims all others.
+                  </li>
+                  <li>
+                    <strong className="text-white">▲●■ Toggle:</strong> Turns on high-contrast
+                    shape symbols on every jewel and emitter.
+                  </li>
+                </ul>
+              </div>
+            </div>
           )}
         </div>
       </div>

@@ -101,13 +101,13 @@ export const MASTER_LEVELS: PuzzleSpec[] = [
       { id: "m1-l3", edge: "left", index: 3, color: COLOR_C },
     ],
     clueCoords: [
-      { row: 0, col: 0 }, // Magenta (keeps (0,0) unblocked)
-      { row: 1, col: 1 }, // Magenta (keeps (1,1) unblocked, forcing stack at (2,2))
+      { row: 1, col: 1 }, // Magenta (keeps (0,0) & (1,1) open, forcing stack at (2,2))
       { row: 2, col: 5 }, // Cyan (requires C to pass (2,2))
-      { row: 3, col: 2 }, // Amber (Y + V, requires V to pass (2,2))
-      { row: 3, col: 3 }, // Cyan only (requires diagonal M blocked at (2,2))
+      { row: 3, col: 3 }, // Cyan only (UNSOLVED: diagonal M blocked at (2,2))
+      { row: 4, col: 4 }, // Shadow (UNSOLVED: diagonal M blocked at (2,2))
+      { row: 5, col: 5 }, // Shadow (UNSOLVED: diagonal M blocked at (2,2))
       { row: 5, col: 2 }, // UV (requires V to pass (2,2))
-      { row: 5, col: 0 }, // Shadow (forces Blocker at (4,1))
+      { row: 5, col: 0 }, // Shadow (UNSOLVED: forces Blocker at (4,1))
     ],
     solution: {
       "2,2": ["filter_c", "filter_v"],
@@ -130,14 +130,13 @@ export const MASTER_LEVELS: PuzzleSpec[] = [
       { id: "m2-b4", edge: "bottom", index: 4, color: COLOR_Y },
     ],
     clueCoords: [
-      { row: 0, col: 2 }, // Magenta (forces block below row 0)
-      { row: 1, col: 2 }, // Magenta (forces block at (2,2))
+      { row: 1, col: 2 }, // Magenta (keeps (0,2) & (1,2) open, forcing block at (2,2))
       { row: 2, col: 0 }, // Green (C+Y, requires both H beams to pass (2,2))
-      { row: 2, col: 5 }, // Green (C+Y)
-      { row: 3, col: 2 }, // Shadow (forces vertical M blocked strictly at (2,2)!)
+      { row: 3, col: 2 }, // Shadow (UNSOLVED: vertical M blocked at (2,2))
+      { row: 4, col: 2 }, // Cyan (UNSOLVED: vertical M blocked at (2,2))
       { row: 4, col: 4 }, // Mint (C+Y+V, requires diag V to pass (2,2))
-      { row: 5, col: 2 }, // Shadow
-      { row: 0, col: 4 }, // Shadow (forces slit_h on col 4 above row 4)
+      { row: 5, col: 2 }, // Shadow (UNSOLVED: vertical M blocked at (2,2))
+      { row: 0, col: 4 }, // Shadow (UNSOLVED: forces slit_h on col 4 above row 4)
     ],
     solution: {
       "2,2": ["slit_h", "filter_v"],
@@ -161,14 +160,13 @@ export const MASTER_LEVELS: PuzzleSpec[] = [
       { id: "m3-r3", edge: "right", index: 3, color: COLOR_V },
     ],
     clueCoords: [
-      { row: 0, col: 1 }, // Yellow
-      { row: 1, col: 0 }, // Magenta
       { row: 1, col: 5 }, // Magenta (passes (1,4))
+      { row: 2, col: 4 }, // Shadow (UNSOLVED: vert Y from t4 blocked at (1,4))
+      { row: 3, col: 4 }, // UV (UNSOLVED: vert Y from t4 blocked at (1,4))
       { row: 4, col: 1 }, // Amber (Y+V, requires diag V from tr AND vert Y from t1)
-      { row: 3, col: 3 }, // Indigo (C+V)
-      { row: 5, col: 4 }, // Shadow (requires vert Y from t4 blocked at (1,4)!)
-      { row: 3, col: 0 }, // Shadow (requires horiz V from r3 blocked at (3,1)!)
-      { row: 5, col: 0 }, // UV (requires diag V from tr to pass (1,4)!)
+      { row: 5, col: 4 }, // Shadow (UNSOLVED: vert Y from t4 blocked at (1,4))
+      { row: 3, col: 0 }, // Shadow (UNSOLVED: horiz V from r3 blocked at (3,1))
+      { row: 5, col: 0 }, // UV (requires diag V from tr to pass (1,4))
     ],
     solution: {
       "1,4": ["slit_diag", "filter_m"],
@@ -191,16 +189,15 @@ export const MASTER_LEVELS: PuzzleSpec[] = [
       { id: "m4-t3", edge: "top", index: 3, color: COLOR_V },
       { id: "m4-r3", edge: "right", index: 3, color: COLOR_M },
       { id: "m4-b2", edge: "bottom", index: 2, color: COLOR_C },
+      { id: "m4-l4", edge: "left", index: 4, color: COLOR_M },
     ],
     clueCoords: [
-      { row: 2, col: 2 }, // Supernova / multi-mix before stacks? Keep (2,2) clue!
-      { row: 3, col: 3 }, // Supernova (C+M+Y+V = 15) —Wait, let's check exact colors!
-      { row: 1, col: 4 }, // M+Y (Red)
-      { row: 4, col: 1 }, // Y+M
-      { row: 2, col: 5 }, // Shadow (block row 2 Y at (2,3))
-      { row: 5, col: 3 }, // UV (t3 UV must pass (2,3)!)
-      { row: 0, col: 2 }, // Shadow (block col 2 C at (1,2))
-      { row: 3, col: 0 }, // Magenta (r3 M must pass (3,2)!)
+      { row: 3, col: 3 }, // Cobalt (C+M+V)
+      { row: 2, col: 4 }, // Shadow (UNSOLVED: row 2 Y blocked at (2,3))
+      { row: 2, col: 5 }, // Shadow (UNSOLVED: row 2 Y blocked at (2,3))
+      { row: 5, col: 3 }, // UV (t3 UV must pass (2,3))
+      { row: 0, col: 2 }, // Shadow (UNSOLVED: col 2 C blocked at (1,2))
+      { row: 4, col: 5 }, // Shadow (UNSOLVED: row 4 M blocked at (4,4)!)
       { row: 0, col: 5 }, // Magenta
     ],
     solution: {
@@ -212,51 +209,8 @@ export const MASTER_LEVELS: PuzzleSpec[] = [
 ];
 
 export function generateMasterPuzzle(seedStr: string): PuzzleSpec {
-  const rng = mulberry32(hashSeed(`master-v1:${seedStr}`));
   const size = 6 as const;
   const primaries: PrimaryColor[] = [COLOR_C, COLOR_M, COLOR_Y, COLOR_V];
-  const pick = <T,>(arr: T[]): T => arr[Math.floor(rng() * arr.length)];
-
-  // Pick 2 or 3 corner diagonal projectors + 4 or 5 straight side projectors
-  const corners: Array<"tl" | "tr" | "bl" | "br"> = ["tl", "tr", "bl", "br"];
-  const shuffledCorners = [...corners].sort(() => rng() - 0.5).slice(0, 3);
-
-  const projectors: Projector[] = [];
-  shuffledCorners.forEach((edge, i) => {
-    projectors.push({
-      id: `gm-c${i}`,
-      edge,
-      index: 0,
-      color: primaries[i % 4],
-    });
-  });
-
-  const usedRows = new Set<number>();
-  const usedCols = new Set<number>();
-  for (let i = 0; i < 3; i++) {
-    let r = Math.floor(rng() * size);
-    while (usedRows.has(r)) r = (r + 1) % size;
-    usedRows.add(r);
-    projectors.push({
-      id: `gm-h${i}`,
-      edge: rng() < 0.5 ? "left" : "right",
-      index: r,
-      color: pick(primaries),
-    });
-  }
-  for (let i = 0; i < 3; i++) {
-    let c = Math.floor(rng() * size);
-    while (usedCols.has(c)) c = (c + 1) % size;
-    usedCols.add(c);
-    projectors.push({
-      id: `gm-v${i}`,
-      edge: rng() < 0.5 ? "top" : "bottom",
-      index: c,
-      color: pick(primaries),
-    });
-  }
-
-  // Pick 1 stacked intersection cell + 2 single-item cells in interior
   const stackablePool: PlaceablePiece[] = [
     "filter_c",
     "filter_m",
@@ -266,99 +220,136 @@ export function generateMasterPuzzle(seedStr: string): PuzzleSpec {
     "slit_v",
     "slit_diag",
   ];
-  const solution: PlacementMap = {};
-  const usedKeys = new Set<string>();
 
-  // Place stacked cell on an interior diagonal spot so diagonal + straight beams cross it
-  const diagRow = 1 + Math.floor(rng() * 4);
-  const diagCol = rng() < 0.5 ? diagRow : size - 1 - diagRow;
-  const stackKey = cellKey(diagRow, diagCol);
-  usedKeys.add(stackKey);
-  const firstStack = pick(stackablePool);
-  let secondStack = pick(stackablePool);
-  while (secondStack === firstStack) {
-    secondStack = pick(stackablePool);
-  }
-  solution[stackKey] = [firstStack, secondStack];
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const rng = mulberry32(hashSeed(`master-v2:${seedStr}:${attempt}`));
+    const pick = <T,>(arr: T[]): T => arr[Math.floor(rng() * arr.length)];
 
-  // Add 2 more single pieces
-  for (let i = 0; i < 2; i++) {
-    let r = Math.floor(rng() * size);
-    let c = Math.floor(rng() * size);
-    let k = cellKey(r, c);
-    while (usedKeys.has(k)) {
-      r = Math.floor(rng() * size);
-      c = Math.floor(rng() * size);
-      k = cellKey(r, c);
+    const corners: Array<"tl" | "tr" | "bl" | "br"> = ["tl", "tr", "bl", "br"];
+    const shuffledCorners = [...corners].sort(() => rng() - 0.5).slice(0, 3);
+
+    const projectors: Projector[] = [];
+    shuffledCorners.forEach((edge, i) => {
+      projectors.push({
+        id: `gm-c${i}`,
+        edge,
+        index: 0,
+        color: primaries[i % 4],
+      });
+    });
+
+    const usedRows = new Set<number>();
+    const usedCols = new Set<number>();
+    for (let i = 0; i < 3; i++) {
+      let r = Math.floor(rng() * size);
+      while (usedRows.has(r)) r = (r + 1) % size;
+      usedRows.add(r);
+      projectors.push({
+        id: `gm-h${i}`,
+        edge: rng() < 0.5 ? "left" : "right",
+        index: r,
+        color: pick(primaries),
+      });
     }
-    usedKeys.add(k);
-    solution[k] = rng() < 0.45 ? "blocker" : pick(stackablePool);
-  }
-
-  const inv = emptyInventory();
-  for (const entry of Object.values(solution)) {
-    for (const p of getCellPlaceables(entry)) {
-      inv[p] += 1;
+    for (let i = 0; i < 3; i++) {
+      let c = Math.floor(rng() * size);
+      while (usedCols.has(c)) c = (c + 1) % size;
+      usedCols.add(c);
+      projectors.push({
+        id: `gm-v${i}`,
+        edge: rng() < 0.5 ? "top" : "bottom",
+        index: c,
+        color: pick(primaries),
+      });
     }
-  }
 
-  // Choose 8-9 high-signal clue tiles (preferring tiles whose color changes when solution is applied)
-  const emptySpec: PuzzleSpec = {
-    id: `master-gen-${seedStr}`,
-    title: "Prism Master 6×6",
-    subtitle: "Stackable optics · 4 spectra · Diagonal rays",
-    size,
-    difficulty: "master",
-    mode: "master",
-    seed: seedStr,
-    allowStacking: true,
-    projectors,
-    clues: [],
-    inventory: inv,
-    solution,
-  };
+    const solution: PlacementMap = {};
+    const usedKeys = new Set<string>();
 
-  const simEmpty = simulateBoard(emptySpec, {});
-  const simSolved = simulateBoard(emptySpec, solution);
+    const diagRow = 1 + Math.floor(rng() * 4);
+    const diagCol = rng() < 0.5 ? diagRow : size - 1 - diagRow;
+    const stackKey = cellKey(diagRow, diagCol);
+    usedKeys.add(stackKey);
+    const firstStack = pick(stackablePool);
+    let secondStack = pick(stackablePool);
+    while (secondStack === firstStack) {
+      secondStack = pick(stackablePool);
+    }
+    solution[stackKey] = [firstStack, secondStack];
 
-  const changed: Array<{ row: number; col: number }> = [];
-  const unchangedLit: Array<{ row: number; col: number }> = [];
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      const k = cellKey(r, c);
-      if (usedKeys.has(k)) continue;
-      if (simEmpty.cellMasks[r][c] !== simSolved.cellMasks[r][c]) {
-        changed.push({ row: r, col: c });
-      } else if (simSolved.cellMasks[r][c] !== 0) {
-        unchangedLit.push({ row: r, col: c });
+    for (let i = 0; i < 2; i++) {
+      let r = Math.floor(rng() * size);
+      let c = Math.floor(rng() * size);
+      let k = cellKey(r, c);
+      while (usedKeys.has(k)) {
+        r = Math.floor(rng() * size);
+        c = Math.floor(rng() * size);
+        k = cellKey(r, c);
+      }
+      usedKeys.add(k);
+      solution[k] = rng() < 0.45 ? "blocker" : pick(stackablePool);
+    }
+
+    const inv = emptyInventory();
+    for (const entry of Object.values(solution)) {
+      for (const p of getCellPlaceables(entry)) {
+        inv[p] += 1;
       }
     }
-  }
 
-  changed.sort(() => rng() - 0.5);
-  unchangedLit.sort(() => rng() - 0.5);
+    const emptySpec: PuzzleSpec = {
+      id: `master-gen-${seedStr}`,
+      title: "Prism Master 6×6",
+      subtitle: "Stackable optics · 4 spectra · Diagonal rays",
+      size,
+      difficulty: "master",
+      mode: "master",
+      seed: seedStr,
+      allowStacking: true,
+      projectors,
+      clues: [],
+      inventory: inv,
+      solution,
+    };
 
-  const chosenCoords = [...changed.slice(0, 6), ...unchangedLit.slice(0, 3)];
-  // Ensure at least 6 clues and puzzle is not already solved empty
-  if (chosenCoords.length < 6) {
-    for (let r = 0; r < size && chosenCoords.length < 6; r++) {
-      for (let c = 0; c < size && chosenCoords.length < 6; c++) {
+    const simEmpty = simulateBoard(emptySpec, {});
+    const simSolved = simulateBoard(emptySpec, solution);
+
+    const changed: Array<{ row: number; col: number }> = [];
+    const unchangedLit: Array<{ row: number; col: number }> = [];
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
         const k = cellKey(r, c);
-        if (!usedKeys.has(k) && !chosenCoords.some((x) => x.row === r && x.col === c)) {
-          chosenCoords.push({ row: r, col: c });
+        if (usedKeys.has(k)) continue;
+        if (simEmpty.cellMasks[r][c] !== simSolved.cellMasks[r][c]) {
+          changed.push({ row: r, col: c });
+        } else if (simSolved.cellMasks[r][c] !== 0) {
+          unchangedLit.push({ row: r, col: c });
         }
       }
     }
+
+    // Ensure at least 5 unsolved clues so the vast majority start unsolved
+    if (changed.length < 5 && attempt < 39) continue;
+
+    changed.sort(() => rng() - 0.5);
+    unchangedLit.sort(() => rng() - 0.5);
+
+    const unsolvedPick = changed.slice(0, 6);
+    const maxPreSolved = Math.max(1, Math.min(2, unsolvedPick.length - 2));
+    const chosenCoords = [...unsolvedPick, ...unchangedLit.slice(0, maxPreSolved)];
+
+    const clues = chosenCoords.map((pos) => ({
+      row: pos.row,
+      col: pos.col,
+      target: simSolved.cellMasks[pos.row][pos.col],
+    }));
+
+    return {
+      ...emptySpec,
+      clues,
+    };
   }
 
-  const clues = chosenCoords.map((pos) => ({
-    row: pos.row,
-    col: pos.col,
-    target: simSolved.cellMasks[pos.row][pos.col],
-  }));
-
-  return {
-    ...emptySpec,
-    clues,
-  };
+  return MASTER_LEVELS[0];
 }

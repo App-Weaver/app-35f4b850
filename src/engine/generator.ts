@@ -265,7 +265,12 @@ export function generatePuzzle(options: GenerateOptions): PuzzleSpec {
 
     const removed = new Set<number>();
     for (const idx of pruneOrder) {
-      if (activeClues.length - removed.size <= targetMinClues) break;
+      const isChanged =
+        activeClues[idx].target !==
+        emptySim.cellMasks[activeClues[idx].row][activeClues[idx].col];
+      // Always try to prune pre-solved (unchanged) clues; only enforce targetMinClues on unsolved clues
+      if (isChanged && activeClues.length - removed.size <= targetMinClues) break;
+      if (activeClues.length - removed.size <= 3) break;
       removed.add(idx);
       const nextClues = activeClues.filter((_, i) => !removed.has(i));
       const check = countSolutionsDetailed(
@@ -279,6 +284,12 @@ export function generatePuzzle(options: GenerateOptions): PuzzleSpec {
     }
 
     const finalClues = activeClues.filter((_, i) => !removed.has(i));
+
+    // Require that most clue intersections start UNSOLVED (strictly fewer than half pre-solved)
+    const preSolvedCount = finalClues.filter(
+      (cl) => cl.target === emptySim.cellMasks[cl.row][cl.col],
+    ).length;
+    if (preSolvedCount * 2 >= finalClues.length) continue;
 
     // Final safety check
     const finalSpec: PuzzleSpec = {

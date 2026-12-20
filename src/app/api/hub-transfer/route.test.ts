@@ -61,3 +61,28 @@ it("returns a retryable error if the transfer database query fails", async () =>
   expect(response.status).toBe(500);
   expect(await response.json()).toEqual({ ok: false, reason: "db_error" });
 });
+
+it("limits code creation per IP before touching the database and resets after the window", async () => {
+  vi.useFakeTimers();
+  try {
+    sql.mockResolvedValue([{ code: "CODE42" }]);
+    const request = (ip: string) => new NextRequest(url, {
+      method: "POST",
+      body: JSON.stringify({ reports: [report] }),
+      headers: { "x-forwarded-for": ip },
+    });
+    for (let i = 0; i < 10; i++) {
+      expect((await POST(request("192.0.2.10"))).status).toBe(200);
+    }
+    sql.mockClear();
+    const limited = await POST(request("192.0.2.10"));
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("Retry-After")).toBe("600");
+    expect(sql).not.toHaveBeenCalled();
+    expect((await POST(request("192.0.2.11"))).status).toBe(200);
+    vi.advanceTimersByTime(600_000);
+    expect((await POST(request("192.0.2.10"))).status).toBe(200);
+  } finally {
+    vi.useRealTimers();
+  }
+});

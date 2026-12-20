@@ -13,28 +13,30 @@ const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const CODE_LENGTH = 6;
 const TTL_MINUTES = 10;
 const CODE_RE = /^[A-Z0-9]{6}$/;
-const CLAIM_RATE_WINDOW_MS = 10 * 60 * 1000;
+const RATE_WINDOW_SECONDS = 600;
+const CREATE_RATE_MAX_ATTEMPTS = 10;
 const CLAIM_RATE_MAX_ATTEMPTS = 15;
 
+const createAttemptsByIp = new Map<string, number[]>();
 const claimAttemptsByIp = new Map<string, number[]>();
 
-function isClaimRateLimited(req: NextRequest): boolean {
+function isRateLimited(req: NextRequest, attemptsByIp: Map<string, number[]>, maxAttempts: number): boolean {
   const ip =
     req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
     req.headers.get("x-real-ip")?.trim() ||
     "unknown";
   const now = Date.now();
-  const cutoff = now - CLAIM_RATE_WINDOW_MS;
-  const recent = (claimAttemptsByIp.get(ip) ?? []).filter((ts) => ts > cutoff);
-  if (recent.length >= CLAIM_RATE_MAX_ATTEMPTS) {
-    claimAttemptsByIp.set(ip, recent);
+  const cutoff = now - RATE_WINDOW_SECONDS * 1000;
+  const recent = (attemptsByIp.get(ip) ?? []).filter((ts) => ts > cutoff);
+  if (recent.length >= maxAttempts) {
+    attemptsByIp.set(ip, recent);
     return true;
   }
   recent.push(now);
-  claimAttemptsByIp.set(ip, recent);
-  if (claimAttemptsByIp.size > 2000) {
-    for (const [k, v] of claimAttemptsByIp.entries()) {
-      if (v.every((ts) => ts <= cutoff)) claimAttemptsByIp.delete(k);
+  attemptsByIp.set(ip, recent);
+  if (attemptsByIp.size > 2000) {
+    for (const [k, v] of attemptsByIp.entries()) {
+      if (v.every((ts) => ts <= cutoff)) attemptsByIp.delete(k);
     }
   }
   return false;
@@ -124,6 +126,13 @@ function sanitizeReport(raw: unknown): GameProgressReport | null {
 }
 
 export async function POST(req: NextRequest) {
+  if (isRateLimited(req, createAttemptsByIp, CREATE_RATE_MAX_ATTEMPTS)) {
+    return NextResponse.json(
+      { ok: false, reason: "rate_limited" },
+      { status: 429, headers: { "Retry-After": String(RATE_WINDOW_SECONDS) } },
+    );
+  }
+
   const sql = getSql();
   if (!sql) {
     return NextResponse.json(
@@ -187,10 +196,10 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  if (isClaimRateLimited(req)) {
+  if (isRateLimited(req, claimAttemptsByIp, CLAIM_RATE_MAX_ATTEMPTS)) {
     return NextResponse.json(
       { claimed: false, reason: "rate_limited", reports: [] },
-      { status: 429, headers: { "Retry-After": "600" } },
+      { status: 429, headers: { "Retry-After": String(RATE_WINDOW_SECONDS) } },
     );
   }
 

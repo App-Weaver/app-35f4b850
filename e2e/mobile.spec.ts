@@ -1,5 +1,25 @@
 import { expect, test } from "@playwright/test";
 
+test("refreshes the daily date on visibility and opens today's lock even with a stale menu", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-06-12T12:00:00"));
+  await page.goto("/");
+  await page.getByTestId("mode-pill").click();
+  await page.getByTestId("mode-tab-daily").click();
+  await expect(page.getByText("Daily Lock · 2026-06-12")).toBeVisible();
+
+  await page.clock.setFixedTime(new Date("2026-06-13T12:00:00"));
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByText("Daily Lock · 2026-06-13")).toBeVisible();
+
+  await page.clock.setFixedTime(new Date("2026-06-14T12:00:00"));
+  await page.getByRole("button", { name: "Play Daily Lock" }).click();
+  await expect(page.getByTestId("mode-pill")).toContainText("Daily Lock");
+  await expect.poll(() => page.evaluate(() => {
+    const raw = localStorage.getItem("chroma_lock_active_board_v1");
+    return raw ? JSON.parse(raw).seed : null;
+  })).toBe("chroma-daily-2026-06-14");
+});
+
 test("mobile 390x844: interactive tutorial (3 steps), spare-block win, and Campaign Level 1", async ({
   page,
 }) => {

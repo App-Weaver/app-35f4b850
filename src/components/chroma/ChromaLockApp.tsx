@@ -135,7 +135,7 @@ export function ChromaLockApp({ initialUser, hubBridge, accountOpen = false }: C
   const [recentBurst, setRecentBurst] = useState<BurstParticle | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
-  const dailyDate = useMemo(() => getLocalIsoDate(), []);
+  const [dailyDate, setDailyDate] = useState(getLocalIsoDate);
   const activeDailyDate = spec.mode === "daily" ? spec.seed?.slice("chroma-daily-".length) ?? dailyDate : null;
   const userId = initialUser?.id;
   const storageScope = hubBridge?.isEmbedded
@@ -145,7 +145,20 @@ export function ChromaLockApp({ initialUser, hubBridge, accountOpen = false }: C
   const prevSatisfiedRef = useRef(0);
   const burstCounterRef = useRef(0);
 
-  useEffect(() => hubBridge?.onLifecycle((event) => setHubPaused(event === "pause")), [hubBridge]);
+  useEffect(() => {
+    const unsubscribe = hubBridge?.onLifecycle((event) => {
+      setHubPaused(event === "pause");
+      if (event === "resume") setDailyDate(getLocalIsoDate());
+    });
+    function handleVisibilityChange() {
+      if (document.visibilityState === "visible") setDailyDate(getLocalIsoDate());
+    }
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      unsubscribe?.();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [hubBridge]);
 
   // Hydrate settings, local progress, and resume in-progress board on mount
   useEffect(() => {
@@ -446,8 +459,10 @@ export function ChromaLockApp({ initialUser, hubBridge, accountOpen = false }: C
   }, [loadPuzzle]);
 
   const handleSelectDaily = useCallback(() => {
-    loadPuzzle(generateDailyPuzzle(dailyDate));
-  }, [dailyDate, loadPuzzle]);
+    const today = getLocalIsoDate();
+    setDailyDate(today);
+    loadPuzzle(generateDailyPuzzle(today));
+  }, [loadPuzzle]);
 
   const handleSelectEndless = useCallback(
     (difficulty: Difficulty) => {

@@ -17,6 +17,10 @@ export async function ensureProgressSchema(): Promise<boolean> {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+  await sql`
+    ALTER TABLE chroma_player_progress
+    ADD COLUMN IF NOT EXISTS master_completed JSONB NOT NULL DEFAULT '[]'::jsonb
+  `;
 
   schemaInitialized = true;
   return true;

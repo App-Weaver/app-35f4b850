@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:hub": "vite build -c vite.hub.config.ts",
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run"
@@ -12,6 +13,7 @@
   "dependencies": {
     "@neondatabase/auth": "0.7.0-beta",
     "@neondatabase/serverless": "^1.2.2",
+    "jose": "^6.2.5",
     "lucide-react": "^1.91.0",
     "next": "16.5.1",
     "react": "19.3.1",
@@ -23,10 +25,12 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^4.7.0",
     "eslint": "^9",
     "eslint-config-next": "16.5.1",
     "tailwindcss": "^4",
     "typescript": "^5",
+    "vite": "^6.4.6",
     "vitest": "^3.2.7"
   }
 }

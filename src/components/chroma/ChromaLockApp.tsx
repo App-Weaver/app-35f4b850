@@ -57,6 +57,7 @@ import {
   type PlayerProgress,
   computeTotalSolved,
   createEmptyProgress,
+  hasUnsyncedProgress,
   mergeProgress,
 } from "@/lib/progress";
 import {
@@ -70,6 +71,9 @@ import {
   saveUserSettings,
 } from "@/lib/storage";
 import { SignOutButton } from "@/components/sign-out-button";
+import { HubTransferCard } from "@/components/hub-transfer-card";
+import { apiFetch, hasHubApiBackend, type HubBridge } from "@/lib/hub-bridge";
+import { buildDailyProgressReports } from "@/lib/hub-progress";
 import {
   CmyGuideModal,
   ModeSelectorModal,
@@ -85,6 +89,8 @@ interface InitialUser {
 
 interface ChromaLockAppProps {
   initialUser: InitialUser | null;
+  hubBridge?: HubBridge;
+  accountOpen?: boolean;
 }
 
 function defaultToolForSpec(spec: PuzzleSpec): ToolType {
@@ -94,7 +100,7 @@ function defaultToolForSpec(spec: PuzzleSpec): ToolType {
   return "blocker";
 }
 
-export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
+export function ChromaLockApp({ initialUser, hubBridge, accountOpen = false }: ChromaLockAppProps) {
   const [spec, setSpec] = useState<PuzzleSpec>(() => TUTORIAL_STEPS[0].spec);
   const [placements, setPlacements] = useState<PlacementMap>({});
   const [history, setHistory] = useState<PlacementMap[]>([]);
@@ -121,30 +127,90 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
   const [showAccountMenu, setShowAccountMenu] = useState(false);
   const [cloudSynced, setCloudSynced] = useState(false);
   const [progress, setProgress] = useState<PlayerProgress>(createEmptyProgress);
+  const progressRef = useRef<PlayerProgress>(createEmptyProgress());
+  const syncProgressRef = useRef<(() => void) | null>(null);
+  const [hubPaused, setHubPaused] = useState(false);
 
   const [shakeKey, setShakeKey] = useState(0);
   const [recentBurst, setRecentBurst] = useState<BurstParticle | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
-  const dailyDate = useMemo(() => getLocalIsoDate(), []);
+  const [dailyDate, setDailyDate] = useState(getLocalIsoDate);
+  const activeDailyDate = spec.mode === "daily" ? spec.seed?.slice("chroma-daily-".length) ?? dailyDate : null;
+  const userId = initialUser?.id;
+  const storageScope = hubBridge?.isEmbedded
+    ? userId ? `hub:user:${encodeURIComponent(userId)}` : "hub:guest"
+    : undefined;
   const simulation = useMemo(() => simulateBoard(spec, placements), [spec, placements]);
   const prevSatisfiedRef = useRef(0);
   const burstCounterRef = useRef(0);
 
+  useEffect(() => {
+    const unsubscribe = hubBridge?.onLifecycle((event) => {
+      setHubPaused(event === "pause");
+      if (event === "resume") setDailyDate(getLocalIsoDate());
+    });
+    function handleVisibilityChange() {
+      if (document.visibilityState === "visible") setDailyDate(getLocalIsoDate());
+    }
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      unsubscribe?.();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [hubBridge]);
+
   // Hydrate settings, local progress, and resume in-progress board on mount
   useEffect(() => {
     let cancelled = false;
-    const localProg = loadLocalProgress();
+    let pending = Promise.resolve();
+    const localProg = loadLocalProgress(storageScope);
+
+    function syncProgress() {
+      if (!userId || !hasHubApiBackend()) return;
+      pending = pending.then(async () => {
+        if (cancelled) return;
+        const response = await apiFetch("/api/progress", { cache: "no-store" });
+        if (!response.ok || cancelled) return;
+        const data = (await response.json()) as {
+          progress?: PlayerProgress;
+          synced?: boolean;
+          needsBackfill?: boolean;
+        };
+        if (!data.synced || !data.progress || cancelled) return;
+        let cloud = data.progress;
+        const local = progressRef.current;
+        if (data.needsBackfill || hasUnsyncedProgress(local, cloud)) {
+          const saved = await apiFetch("/api/progress", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ progress: local }),
+          });
+          if (!saved.ok || cancelled) return;
+          const result = (await saved.json()) as { progress?: PlayerProgress; synced?: boolean };
+          if (!result.synced || !result.progress || cancelled) return;
+          cloud = result.progress;
+        }
+        const merged = mergeProgress(cloud, progressRef.current);
+        progressRef.current = merged;
+        setProgress(merged);
+        saveLocalProgress(merged, storageScope);
+        setCloudSynced(true);
+      }).catch(() => {});
+    }
+    syncProgressRef.current = syncProgress;
+    window.addEventListener("online", syncProgress);
 
     queueMicrotask(() => {
       if (cancelled) return;
       const settings = loadUserSettings();
       setSymbolsMode(settings.symbolsMode);
       setMuted(settings.muted);
+      progressRef.current = localProg;
       setProgress(localProg);
 
-      const saved = loadSavedBoard();
-      const tutorialDone = loadTutorialCompleted();
+      const saved = loadSavedBoard(storageScope);
+      const tutorialDone = loadTutorialCompleted(storageScope);
       if (saved) {
         let restoredSpec: PuzzleSpec | null = null;
         if (saved.mode === "tutorial" && saved.levelNumber) {
@@ -190,33 +256,31 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
         setActiveTool(defaultToolForSpec(CAMPAIGN_LEVELS[0]));
       }
       setHydrated(true);
+      syncProgress();
     });
-
-    // Sync with Neon Postgres if signed in
-    if (initialUser) {
-      fetch("/api/progress")
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data: { progress?: PlayerProgress; synced?: boolean } | null) => {
-          if (cancelled || !data?.progress) return;
-          const merged = mergeProgress(localProg, data.progress);
-          setProgress(merged);
-          saveLocalProgress(merged);
-          setCloudSynced(Boolean(data.synced));
-          if (merged.totalSolved > (data.progress.totalSolved ?? 0)) {
-            void fetch("/api/progress", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ progress: merged }),
-            });
-          }
-        })
-        .catch(() => {});
-    }
 
     return () => {
       cancelled = true;
+      syncProgressRef.current = null;
+      window.removeEventListener("online", syncProgress);
     };
-  }, [initialUser]);
+  }, [storageScope, userId]);
+
+  useEffect(() => {
+    if (!hydrated || !hubBridge?.isEmbedded) return;
+    void hubBridge.reportProgress(buildDailyProgressReports(progress, { days: 14 }));
+  }, [hydrated, hubBridge, progress]);
+
+  const dailyInProgress = Boolean(activeDailyDate && moves > 0 && !hasWonCurrent && !progress.dailyCompletions[activeDailyDate]);
+  useEffect(() => {
+    if (hydrated && hubBridge?.isEmbedded && activeDailyDate && dailyInProgress) {
+      void hubBridge.reportProgress({
+        date: activeDailyDate,
+        status: "in-progress",
+        updatedAt: new Date().toISOString(),
+      });
+    }
+  }, [hydrated, hubBridge, activeDailyDate, dailyInProgress]);
 
   // Persist user settings
   useEffect(() => {
@@ -237,17 +301,17 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
       moves,
       elapsedSeconds,
       hintsUsed,
-    });
-  }, [spec, placements, moves, elapsedSeconds, hintsUsed, hydrated]);
+    }, storageScope);
+  }, [spec, placements, moves, elapsedSeconds, hintsUsed, hydrated, storageScope]);
 
   // Elapsed timer while actively playing
   useEffect(() => {
-    if (!hydrated || hasWonCurrent || showGuide || showModes) return;
+    if (!hydrated || hasWonCurrent || showGuide || showModes || hubPaused || accountOpen) return;
     const id = setInterval(() => {
       setElapsedSeconds((s) => s + 1);
     }, 1000);
     return () => clearInterval(id);
-  }, [hydrated, hasWonCurrent, showGuide, showModes]);
+  }, [hydrated, hasWonCurrent, showGuide, showModes, hubPaused, accountOpen]);
 
   // Handle clue-lock audio feedback and win transition directly on board mutation
   const evaluateBoardOutcome = useCallback(
@@ -267,7 +331,7 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
 
         if (spec.mode === "tutorial") {
           if (spec.levelNumber === TUTORIAL_STEPS.length) {
-            saveTutorialCompleted(true);
+            saveTutorialCompleted(true, storageScope);
             playWinChord(muted);
           } else {
             playClueLockHum(muted, 6);
@@ -277,73 +341,63 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
 
         playWinChord(muted);
 
-        setProgress((prev) => {
-          const next: PlayerProgress = {
-            campaignCompleted: [...prev.campaignCompleted],
-            masterCompleted: [...(prev.masterCompleted ?? [])],
-            dailyCompletions: { ...prev.dailyCompletions },
-            endlessSolved: {
-              easy: prev.endlessSolved.easy,
-              medium: prev.endlessSolved.medium,
-              hard: prev.endlessSolved.hard,
-              master: prev.endlessSolved.master ?? 0,
-            },
-            totalSolved: prev.totalSolved,
-            updatedAt: new Date().toISOString(),
-          };
+        const prev = progressRef.current;
+        const next: PlayerProgress = {
+          campaignCompleted: [...prev.campaignCompleted],
+          masterCompleted: [...(prev.masterCompleted ?? [])],
+          dailyCompletions: { ...prev.dailyCompletions },
+          endlessSolved: {
+            easy: prev.endlessSolved.easy,
+            medium: prev.endlessSolved.medium,
+            hard: prev.endlessSolved.hard,
+            master: prev.endlessSolved.master ?? 0,
+          },
+          totalSolved: prev.totalSolved,
+          updatedAt: new Date().toISOString(),
+        };
 
-          if (spec.mode === "campaign" && spec.levelNumber) {
-            if (!next.campaignCompleted.includes(spec.levelNumber)) {
-              next.campaignCompleted.push(spec.levelNumber);
-              next.campaignCompleted.sort((a, b) => a - b);
-            }
-          } else if (spec.mode === "master" && spec.levelNumber) {
-            if (!next.masterCompleted!.includes(spec.levelNumber)) {
-              next.masterCompleted!.push(spec.levelNumber);
-              next.masterCompleted!.sort((a, b) => a - b);
-            }
-          } else if (spec.mode === "master") {
+        if (spec.mode === "campaign" && spec.levelNumber) {
+          if (!next.campaignCompleted.includes(spec.levelNumber)) {
+            next.campaignCompleted.push(spec.levelNumber);
+            next.campaignCompleted.sort((a, b) => a - b);
+          }
+        } else if (spec.mode === "master" && spec.levelNumber) {
+          if (!next.masterCompleted!.includes(spec.levelNumber)) {
+            next.masterCompleted!.push(spec.levelNumber);
+            next.masterCompleted!.sort((a, b) => a - b);
+          }
+        } else if (spec.mode === "master") {
+          next.endlessSolved.master = (next.endlessSolved.master ?? 0) + 1;
+        } else if (activeDailyDate) {
+          const existing = next.dailyCompletions[activeDailyDate];
+          if (!existing || nextMoves < existing.moves) {
+            next.dailyCompletions[activeDailyDate] = {
+              date: activeDailyDate,
+              moves: nextMoves,
+              seconds: elapsedSeconds,
+              hintsUsed: nextHints,
+              completedAt: new Date().toISOString(),
+            };
+          }
+        } else if (spec.mode === "endless") {
+          if (spec.difficulty === "master") {
             next.endlessSolved.master = (next.endlessSolved.master ?? 0) + 1;
-          } else if (spec.mode === "daily") {
-            const existing = next.dailyCompletions[dailyDate];
-            if (!existing || nextMoves < existing.moves) {
-              next.dailyCompletions[dailyDate] = {
-                date: dailyDate,
-                moves: nextMoves,
-                seconds: elapsedSeconds,
-                hintsUsed: nextHints,
-                completedAt: new Date().toISOString(),
-              };
-            }
-          } else if (spec.mode === "endless") {
-            if (spec.difficulty === "master") {
-              next.endlessSolved.master = (next.endlessSolved.master ?? 0) + 1;
-            } else {
-              next.endlessSolved[spec.difficulty] += 1;
-            }
+          } else {
+            next.endlessSolved[spec.difficulty] += 1;
           }
+        }
 
-          next.totalSolved = computeTotalSolved(next);
-          saveLocalProgress(next);
-
-          if (initialUser) {
-            void fetch("/api/progress", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ progress: next }),
-            })
-              .then((r) => {
-                if (r.ok) setCloudSynced(true);
-              })
-              .catch(() => {});
-          }
-          return next;
-        });
+        next.totalSolved = computeTotalSolved(next);
+        progressRef.current = next;
+        setProgress(next);
+        saveLocalProgress(next, storageScope);
+        syncProgressRef.current?.();
+        void hubBridge?.notifyBreakPoint("round_complete").catch(() => {});
 
         setTimeout(() => setShowWinModal(true), 240);
       }
     },
-    [spec, muted, hasWonCurrent, dailyDate, elapsedSeconds, initialUser],
+    [spec, muted, hasWonCurrent, activeDailyDate, elapsedSeconds, storageScope, hubBridge],
   );
 
   const loadPuzzle = useCallback((nextSpec: PuzzleSpec) => {
@@ -377,15 +431,15 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
     if (currentStep < TUTORIAL_STEPS.length) {
       loadPuzzle(getTutorialStep(currentStep + 1).spec);
     } else {
-      saveTutorialCompleted(true);
+      saveTutorialCompleted(true, storageScope);
       loadPuzzle(getCampaignLevel(1));
     }
-  }, [spec.levelNumber, loadPuzzle]);
+  }, [spec.levelNumber, loadPuzzle, storageScope]);
 
   const handleSkipTutorial = useCallback(() => {
-    saveTutorialCompleted(true);
+    saveTutorialCompleted(true, storageScope);
     loadPuzzle(getCampaignLevel(1));
-  }, [loadPuzzle]);
+  }, [loadPuzzle, storageScope]);
 
   const handleSelectCampaign = useCallback(
     (levelNumber: number) => {
@@ -409,8 +463,10 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
   }, [loadPuzzle]);
 
   const handleSelectDaily = useCallback(() => {
-    loadPuzzle(generateDailyPuzzle(dailyDate));
-  }, [dailyDate, loadPuzzle]);
+    const today = getLocalIsoDate();
+    setDailyDate(today);
+    loadPuzzle(generateDailyPuzzle(today));
+  }, [loadPuzzle]);
 
   const handleSelectEndless = useCallback(
     (difficulty: Difficulty) => {
@@ -630,7 +686,7 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
     );
 
     try {
-      const res = await fetch("/api/ai-coach", {
+      const res = await apiFetch("/api/ai-coach", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -740,7 +796,7 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
   const beaconLabel = activeTutorialStep ? "Tap" : undefined;
 
   return (
-    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#070B14] text-slate-100">
+    <div inert={hubPaused} className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#070B14] text-slate-100">
       {/* Top HUD (~48px) */}
       <header className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-800/80 bg-[#0B0F1A]/90 px-3 py-2 backdrop-blur-md">
         <button
@@ -823,7 +879,13 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
                     <Cloud className="h-3 w-3 text-emerald-400" />
                     {cloudSynced ? "Progress synced" : "Local + cloud ready"}
                   </div>
-                  <SignOutButton className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-700" />
+                  {hubBridge?.isEmbedded ? (
+                    <Link href="/auth" className="block rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-center text-xs font-semibold text-slate-200 hover:bg-slate-700">
+                      Manage in The Margin
+                    </Link>
+                  ) : (
+                    <SignOutButton className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-700" />
+                  )}
                 </div>
               )}
             </div>
@@ -1176,6 +1238,7 @@ export function ChromaLockApp({ initialUser }: ChromaLockAppProps) {
           currentLevel={spec.levelNumber}
           progress={progress}
           dailyDate={dailyDate}
+          dailyFooter={!hubBridge?.isEmbedded && <HubTransferCard reports={buildDailyProgressReports(progress)} />}
           onSelectTutorial={() => handleSelectTutorial(1)}
           onSelectCampaign={handleSelectCampaign}
           onSelectMaster={handleSelectMaster}

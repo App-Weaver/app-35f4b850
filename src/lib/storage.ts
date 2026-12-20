@@ -6,6 +6,10 @@ const SETTINGS_KEY = "chroma_lock_settings_v1";
 const SESSION_KEY = "chroma_lock_active_board_v1";
 const TUTORIAL_KEY = "chroma_lock_tutorial_done_v1";
 
+function scopedKey(key: string, scope?: string): string {
+  return scope ? `${key}:${scope}` : key;
+}
+
 export interface UserSettings {
   symbolsMode: boolean;
   muted: boolean;
@@ -23,16 +27,17 @@ export interface SavedBoardState {
   hintsUsed: number;
 }
 
-export function loadLocalProgress(): PlayerProgress {
+export function loadLocalProgress(scope?: string): PlayerProgress {
   if (typeof window === "undefined") return createEmptyProgress();
   try {
-    const raw = window.localStorage.getItem(PROGRESS_KEY);
+    const raw = window.localStorage.getItem(scopedKey(PROGRESS_KEY, scope));
     if (!raw) return createEmptyProgress();
     const parsed = JSON.parse(raw) as Partial<PlayerProgress>;
     return {
       campaignCompleted: Array.isArray(parsed.campaignCompleted)
         ? parsed.campaignCompleted
         : [],
+      masterCompleted: Array.isArray(parsed.masterCompleted) ? parsed.masterCompleted : [],
       dailyCompletions:
         parsed.dailyCompletions && typeof parsed.dailyCompletions === "object"
           ? parsed.dailyCompletions
@@ -41,6 +46,7 @@ export function loadLocalProgress(): PlayerProgress {
         easy: parsed.endlessSolved?.easy ?? 0,
         medium: parsed.endlessSolved?.medium ?? 0,
         hard: parsed.endlessSolved?.hard ?? 0,
+        master: parsed.endlessSolved?.master ?? 0,
       },
       totalSolved: parsed.totalSolved ?? 0,
       updatedAt: parsed.updatedAt ?? new Date().toISOString(),
@@ -50,10 +56,10 @@ export function loadLocalProgress(): PlayerProgress {
   }
 }
 
-export function saveLocalProgress(progress: PlayerProgress): void {
+export function saveLocalProgress(progress: PlayerProgress, scope?: string): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress));
+    window.localStorage.setItem(scopedKey(PROGRESS_KEY, scope), JSON.stringify(progress));
   } catch {
     // Ignore storage quota issues
   }
@@ -83,10 +89,10 @@ export function saveUserSettings(settings: UserSettings): void {
   }
 }
 
-export function loadSavedBoard(): SavedBoardState | null {
+export function loadSavedBoard(scope?: string): SavedBoardState | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = window.localStorage.getItem(SESSION_KEY);
+    const raw = window.localStorage.getItem(scopedKey(SESSION_KEY, scope));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as SavedBoardState;
     if (!parsed?.puzzleId || !parsed?.mode) return null;
@@ -96,28 +102,28 @@ export function loadSavedBoard(): SavedBoardState | null {
   }
 }
 
-export function saveActiveBoard(state: SavedBoardState): void {
+export function saveActiveBoard(state: SavedBoardState, scope?: string): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(SESSION_KEY, JSON.stringify(state));
+    window.localStorage.setItem(scopedKey(SESSION_KEY, scope), JSON.stringify(state));
   } catch {
     // Ignore
   }
 }
 
-export function loadTutorialCompleted(): boolean {
+export function loadTutorialCompleted(scope?: string): boolean {
   if (typeof window === "undefined") return false;
   try {
-    return window.localStorage.getItem(TUTORIAL_KEY) === "1";
+    return window.localStorage.getItem(scopedKey(TUTORIAL_KEY, scope)) === "1";
   } catch {
     return false;
   }
 }
 
-export function saveTutorialCompleted(completed: boolean): void {
+export function saveTutorialCompleted(completed: boolean, scope?: string): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(TUTORIAL_KEY, completed ? "1" : "0");
+    window.localStorage.setItem(scopedKey(TUTORIAL_KEY, scope), completed ? "1" : "0");
   } catch {
     // Ignore
   }

@@ -6,6 +6,25 @@ export interface DailyCompletionRecord {
   completedAt: string;
 }
 
+export type CompletionMode = "tutorial" | "campaign" | "daily" | "endless" | "master";
+export type CompletionDifficulty = "easy" | "medium" | "hard" | "master";
+
+export interface PuzzleCompletionRecord {
+  id: string;
+  puzzleId: string;
+  mode: CompletionMode;
+  levelNumber?: number;
+  difficulty: CompletionDifficulty;
+  date?: string;
+  seed?: string;
+  moves: number;
+  seconds: number;
+  hintsUsed: number;
+  completedAt: string;
+}
+
+export const MAX_STORED_COMPLETIONS = 200;
+
 export interface PlayerProgress {
   campaignCompleted: number[]; // level numbers 1..8
   masterCompleted?: number[]; // master level numbers 1..4
@@ -16,6 +35,8 @@ export interface PlayerProgress {
     hard: number;
     master?: number;
   };
+  tutorialCompleted?: boolean;
+  completions?: PuzzleCompletionRecord[];
   totalSolved: number;
   updatedAt: string;
 }
@@ -66,12 +87,92 @@ export const RANK_MILESTONES: RankMilestone[] = [
   },
 ];
 
+const VALID_MODES = new Set<CompletionMode>(["tutorial", "campaign", "daily", "endless", "master"]);
+const VALID_DIFFICULTIES = new Set<CompletionDifficulty>(["easy", "medium", "hard", "master"]);
+
+export function sanitizeCompletionRecord(raw: unknown): PuzzleCompletionRecord | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  const puzzleId = typeof obj.puzzleId === "string" ? obj.puzzleId.trim().slice(0, 128) : "";
+  const mode = obj.mode as CompletionMode;
+  const difficulty = obj.difficulty as CompletionDifficulty;
+  if (!puzzleId || !VALID_MODES.has(mode) || !VALID_DIFFICULTIES.has(difficulty)) {
+    return null;
+  }
+  const completedAt =
+    typeof obj.completedAt === "string" && !Number.isNaN(Date.parse(obj.completedAt))
+      ? new Date(obj.completedAt).toISOString()
+      : new Date().toISOString();
+  const id =
+    typeof obj.id === "string" && obj.id.trim().length > 0
+      ? obj.id.trim().slice(0, 200)
+      : `${mode}:${puzzleId}:${completedAt}`;
+  const moves =
+    typeof obj.moves === "number" && Number.isFinite(obj.moves) && obj.moves >= 0
+      ? Math.round(obj.moves)
+      : 0;
+  const seconds =
+    typeof obj.seconds === "number" && Number.isFinite(obj.seconds) && obj.seconds >= 0
+      ? Math.round(obj.seconds)
+      : 0;
+  const hintsUsed =
+    typeof obj.hintsUsed === "number" && Number.isFinite(obj.hintsUsed) && obj.hintsUsed >= 0
+      ? Math.round(obj.hintsUsed)
+      : 0;
+  const levelNumber =
+    typeof obj.levelNumber === "number" && Number.isInteger(obj.levelNumber) && obj.levelNumber > 0
+      ? obj.levelNumber
+      : undefined;
+  const date =
+    typeof obj.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(obj.date.trim())
+      ? obj.date.trim()
+      : undefined;
+  const seed =
+    typeof obj.seed === "string" && obj.seed.trim().length > 0
+      ? obj.seed.trim().slice(0, 128)
+      : undefined;
+
+  return {
+    id,
+    puzzleId,
+    mode,
+    ...(levelNumber !== undefined ? { levelNumber } : {}),
+    difficulty,
+    ...(date ? { date } : {}),
+    ...(seed ? { seed } : {}),
+    moves,
+    seconds,
+    hintsUsed,
+    completedAt,
+  };
+}
+
+export function mergeCompletions(
+  a: PuzzleCompletionRecord[] = [],
+  b: PuzzleCompletionRecord[] = [],
+  limit = MAX_STORED_COMPLETIONS,
+): PuzzleCompletionRecord[] {
+  const byId = new Map<string, PuzzleCompletionRecord>();
+  for (const raw of [...a, ...b]) {
+    const rec = sanitizeCompletionRecord(raw);
+    if (!rec) continue;
+    if (!byId.has(rec.id)) {
+      byId.set(rec.id, rec);
+    }
+  }
+  return Array.from(byId.values())
+    .sort((x, y) => y.completedAt.localeCompare(x.completedAt))
+    .slice(0, limit);
+}
+
 export function createEmptyProgress(): PlayerProgress {
   return {
     campaignCompleted: [],
     masterCompleted: [],
     dailyCompletions: {},
     endlessSolved: { easy: 0, medium: 0, hard: 0, master: 0 },
+    tutorialCompleted: false,
+    completions: [],
     totalSolved: 0,
     updatedAt: new Date(0).toISOString(),
   };
@@ -92,6 +193,14 @@ export function computeTotalSolved(p: PlayerProgress): number {
   );
 }
 
+export function hasAnyProgressData(p: PlayerProgress): boolean {
+  return (
+    computeTotalSolved(p) > 0 ||
+    Boolean(p.tutorialCompleted) ||
+    (p.completions?.length ?? 0) > 0
+  );
+}
+
 export function mergeProgress(a: PlayerProgress, b: PlayerProgress): PlayerProgress {
   const campaignCompleted = Array.from(
     new Set([...(a.campaignCompleted ?? []), ...(b.campaignCompleted ?? [])]),
@@ -106,7 +215,11 @@ export function mergeProgress(a: PlayerProgress, b: PlayerProgress): PlayerProgr
   };
   for (const [date, rec] of Object.entries(b.dailyCompletions ?? {})) {
     const existing = dailyCompletions[date];
-    if (!existing || rec.moves < existing.moves) {
+    if (
+      !existing ||
+      rec.moves < existing.moves ||
+      (rec.moves === existing.moves && rec.seconds < existing.seconds)
+    ) {
       dailyCompletions[date] = rec;
     }
   }
@@ -118,11 +231,16 @@ export function mergeProgress(a: PlayerProgress, b: PlayerProgress): PlayerProgr
     master: Math.max(a.endlessSolved?.master ?? 0, b.endlessSolved?.master ?? 0),
   };
 
+  const tutorialCompleted = Boolean(a.tutorialCompleted || b.tutorialCompleted);
+  const completions = mergeCompletions(a.completions ?? [], b.completions ?? []);
+
   const merged: PlayerProgress = {
     campaignCompleted,
     masterCompleted,
     dailyCompletions,
     endlessSolved,
+    tutorialCompleted,
+    completions,
     totalSolved: 0,
     updatedAt: new Date().toISOString(),
   };
@@ -131,15 +249,20 @@ export function mergeProgress(a: PlayerProgress, b: PlayerProgress): PlayerProgr
 }
 
 export function hasUnsyncedProgress(local: PlayerProgress, cloud: PlayerProgress): boolean {
+  const cloudCompletionIds = new Set((cloud.completions ?? []).map((c) => c.id));
   return local.campaignCompleted.some((level) => !cloud.campaignCompleted.includes(level)) ||
     (local.masterCompleted ?? []).some((level) => !cloud.masterCompleted?.includes(level)) ||
     Object.entries(local.dailyCompletions).some(([date, record]) => {
       const saved = cloud.dailyCompletions[date];
-      return !saved || record.moves < saved.moves;
+      return !saved ||
+        record.moves < saved.moves ||
+        (record.moves === saved.moves && record.seconds < saved.seconds);
     }) ||
     (["easy", "medium", "hard", "master"] as const).some(
       (difficulty) => (local.endlessSolved[difficulty] ?? 0) > (cloud.endlessSolved[difficulty] ?? 0),
-    );
+    ) ||
+    (Boolean(local.tutorialCompleted) && !cloud.tutorialCompleted) ||
+    (local.completions ?? []).some((c) => !cloudCompletionIds.has(c.id));
 }
 
 export function getCurrentAndNextMilestone(progress: PlayerProgress): {

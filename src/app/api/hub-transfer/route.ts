@@ -2,12 +2,15 @@ import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getSql } from "@/lib/db";
 import {
+  buildDailyProgressReports,
   CHROMA_LOCK_GAME_ID,
   isReportDate,
   MAX_TRANSFER_REPORTS,
+  sanitizeProgressPayload,
   type GameProgressMetrics,
   type GameProgressReport,
 } from "@/lib/hub-progress";
+import { hasAnyProgressData } from "@/lib/progress";
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const CODE_LENGTH = 6;
@@ -56,9 +59,14 @@ async function ensureTransferSchema(): Promise<boolean> {
       CREATE TABLE IF NOT EXISTS chroma_hub_transfer_codes (
         code TEXT PRIMARY KEY,
         reports_json JSONB NOT NULL,
+        progress_json JSONB,
         expires_at TIMESTAMPTZ NOT NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
+    `;
+    await sql`
+      ALTER TABLE chroma_hub_transfer_codes
+      ADD COLUMN IF NOT EXISTS progress_json JSONB
     `;
     await sql`
       CREATE INDEX IF NOT EXISTS idx_chroma_hub_transfer_codes_expires_at
@@ -141,23 +149,35 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  let body: { reports?: unknown };
+  let body: { reports?: unknown; progress?: unknown };
   try {
-    body = (await req.json()) as { reports?: unknown };
+    body = (await req.json()) as { reports?: unknown; progress?: unknown };
   } catch {
     return NextResponse.json({ ok: false, reason: "invalid_json" }, { status: 400 });
   }
 
-  if (!Array.isArray(body?.reports)) {
+  const progress = sanitizeProgressPayload(body?.progress);
+  const hasProgress = Boolean(progress && hasAnyProgressData(progress));
+
+  if (!Array.isArray(body?.reports) && !hasProgress) {
     return NextResponse.json({ ok: false, reason: "missing_reports" }, { status: 400 });
   }
 
-  const reports = body.reports
-    .slice(0, MAX_TRANSFER_REPORTS)
-    .map(sanitizeReport)
-    .filter((r): r is GameProgressReport => r !== null);
+  const explicitReports = Array.isArray(body?.reports)
+    ? body.reports
+        .slice(0, MAX_TRANSFER_REPORTS)
+        .map(sanitizeReport)
+        .filter((r): r is GameProgressReport => r !== null)
+    : [];
 
-  if (reports.length === 0) {
+  const reports =
+    explicitReports.length > 0
+      ? explicitReports
+      : progress
+        ? buildDailyProgressReports(progress)
+        : [];
+
+  if (reports.length === 0 && !hasProgress) {
     return NextResponse.json({ ok: false, reason: "empty_reports" }, { status: 400 });
   }
 
@@ -167,12 +187,13 @@ export async function POST(req: NextRequest) {
 
     const expiresAt = new Date(Date.now() + TTL_MINUTES * 60 * 1000);
     const reportsJson = JSON.stringify(reports);
+    const progressJson = hasProgress ? JSON.stringify(progress) : null;
 
     for (let attempt = 0; attempt < 5; attempt++) {
       const code = generateTransferCode();
       const inserted = (await sql`
-        INSERT INTO chroma_hub_transfer_codes (code, reports_json, expires_at)
-        VALUES (${code}, ${reportsJson}::jsonb, ${expiresAt.toISOString()}::timestamptz)
+        INSERT INTO chroma_hub_transfer_codes (code, reports_json, progress_json, expires_at)
+        VALUES (${code}, ${reportsJson}::jsonb, ${progressJson}::jsonb, ${expiresAt.toISOString()}::timestamptz)
         ON CONFLICT (code) DO NOTHING
         RETURNING code
       `) as unknown as Array<{ code?: string }>;
@@ -182,7 +203,7 @@ export async function POST(req: NextRequest) {
           ok: true,
           gameId: CHROMA_LOCK_GAME_ID,
           code,
-          count: reports.length,
+          count: reports.length > 0 ? reports.length : (progress?.totalSolved ?? 0),
           expiresAt: expiresAt.toISOString(),
           deepLink: `com.bwencke.margin://claim?game=${CHROMA_LOCK_GAME_ID}&code=${code}`,
         });
@@ -225,8 +246,8 @@ export async function GET(req: NextRequest) {
       DELETE FROM chroma_hub_transfer_codes
       WHERE code = ${rawCode}
         AND expires_at > NOW()
-      RETURNING reports_json
-    `) as unknown as Array<{ reports_json?: unknown }>;
+      RETURNING reports_json, progress_json
+    `) as unknown as Array<{ reports_json?: unknown; progress_json?: unknown }>;
 
     if (rows.length === 0) {
       return NextResponse.json(
@@ -237,11 +258,13 @@ export async function GET(req: NextRequest) {
 
     const rawReports = rows[0]?.reports_json;
     const reports = Array.isArray(rawReports) ? rawReports : [];
+    const progress = sanitizeProgressPayload(rows[0]?.progress_json);
 
     return NextResponse.json({
       claimed: true,
       gameId: CHROMA_LOCK_GAME_ID,
       reports,
+      ...(progress ? { progress, completions: progress.completions ?? [] } : {}),
     });
   } catch {
     return NextResponse.json(

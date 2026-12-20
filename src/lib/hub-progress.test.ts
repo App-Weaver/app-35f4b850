@@ -31,7 +31,13 @@ describe("Chroma Lock hub progress", () => {
       updatedAt: "2026-06-12T12:00:00.000Z",
     }]);
     expect(buildHubStats(progress)).toEqual({
-      totalSolved: 7, campaignCompleted: 2, bestSolveSeconds: 20,
+      totalSolved: 7,
+      campaignCompleted: 2,
+      masterCompleted: 1,
+      dailyCompleted: 2,
+      endlessSolved: { easy: 0, medium: 1, hard: 0, master: 1 },
+      tutorialCompleted: false,
+      bestSolveSeconds: 20,
     });
   });
 
@@ -48,7 +54,13 @@ describe("Chroma Lock hub progress", () => {
     const empty = createEmptyProgress();
     expect(buildDailyProgressReports(empty)).toEqual([]);
     expect(buildHubStats(empty)).toEqual({
-      totalSolved: 0, campaignCompleted: 0, bestSolveSeconds: null,
+      totalSolved: 0,
+      campaignCompleted: 0,
+      masterCompleted: 0,
+      dailyCompleted: 0,
+      endlessSolved: { easy: 0, medium: 0, hard: 0, master: 0 },
+      tutorialCompleted: false,
+      bestSolveSeconds: null,
     });
   });
 });

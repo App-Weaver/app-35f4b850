@@ -21,4 +21,26 @@ it("uploads local-only levels, best daily results, and endless progress even at 
   expect(hasUnsyncedProgress({ ...cloud, masterCompleted: [2] }, cloud)).toBe(true);
   expect(hasUnsyncedProgress({ ...cloud, dailyCompletions: { [date]: { ...solved, moves: 5 } } }, cloud)).toBe(true);
   expect(hasUnsyncedProgress({ ...cloud, endlessSolved: { ...cloud.endlessSolved, master: 1 } }, cloud)).toBe(true);
+  expect(hasUnsyncedProgress({ ...cloud, tutorialCompleted: true }, cloud)).toBe(true);
+  expect(
+    hasUnsyncedProgress(
+      {
+        ...cloud,
+        completions: [
+          {
+            id: "campaign:campaign-1:2026-06-12T10:00:00.000Z",
+            puzzleId: "campaign-1",
+            mode: "campaign",
+            levelNumber: 1,
+            difficulty: "easy",
+            moves: 2,
+            seconds: 12,
+            hintsUsed: 0,
+            completedAt: "2026-06-12T10:00:00.000Z",
+          },
+        ],
+      },
+      cloud,
+    ),
+  ).toBe(true);
 });

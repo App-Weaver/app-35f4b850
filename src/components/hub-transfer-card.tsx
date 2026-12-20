@@ -3,9 +3,11 @@
 import { useState } from "react";
 import { apiFetch, hasHubApiBackend, isEmbeddedInHub } from "@/lib/hub-bridge";
 import type { GameProgressReport } from "@/lib/hub-progress";
+import { computeTotalSolved, hasAnyProgressData, type PlayerProgress } from "@/lib/progress";
 
 interface HubTransferCardProps {
   reports: GameProgressReport[];
+  progress?: PlayerProgress;
 }
 
 interface TransferResult {
@@ -13,15 +15,18 @@ interface TransferResult {
   deepLink: string;
 }
 
-export function HubTransferCard({ reports }: HubTransferCardProps) {
+export function HubTransferCard({ reports, progress }: HubTransferCardProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<TransferResult | null>(null);
   const [copied, setCopied] = useState(false);
 
-  if (isEmbeddedInHub() || !hasHubApiBackend() || reports.length === 0) {
+  const hasProgress = Boolean(progress && hasAnyProgressData(progress));
+  if (isEmbeddedInHub() || !hasHubApiBackend() || (reports.length === 0 && !hasProgress)) {
     return null;
   }
+
+  const totalSolved = progress ? computeTotalSolved(progress) : reports.length;
 
   async function handleGenerate() {
     setLoading(true);
@@ -30,7 +35,7 @@ export function HubTransferCard({ reports }: HubTransferCardProps) {
       const res = await apiFetch("/api/hub-transfer", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reports }),
+        body: JSON.stringify({ reports, ...(progress ? { progress } : {}) }),
       });
       const data = (await res.json()) as {
         ok?: boolean;
@@ -66,7 +71,7 @@ export function HubTransferCard({ reports }: HubTransferCardProps) {
     <div className="mt-3 rounded-xl border border-slate-700 bg-slate-900 p-3">
       <div className="text-xs font-extrabold tracking-tight">Transfer to The Margin</div>
       <p className="mt-0.5 text-[11px] text-slate-400">
-        Copy your daily puzzle history ({reports.length} {reports.length === 1 ? "day" : "days"}) into
+        Copy your puzzle completion history ({totalSolved} {totalSolved === 1 ? "solve" : "solves"}) into
         The Margin app without creating an account.
       </p>
 

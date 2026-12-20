@@ -48,6 +48,8 @@ export function loadLocalProgress(scope?: string): PlayerProgress {
         hard: parsed.endlessSolved?.hard ?? 0,
         master: parsed.endlessSolved?.master ?? 0,
       },
+      tutorialCompleted: Boolean(parsed.tutorialCompleted),
+      completions: Array.isArray(parsed.completions) ? parsed.completions : [],
       totalSolved: parsed.totalSolved ?? 0,
       updatedAt: parsed.updatedAt ?? new Date().toISOString(),
     };

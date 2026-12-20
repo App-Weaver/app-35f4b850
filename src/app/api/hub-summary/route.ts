@@ -1,10 +1,15 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "@/lib/auth/server";
 import { getSql } from "@/lib/db";
-import { buildDailyProgressReports, buildHubStats, CHROMA_LOCK_GAME_ID } from "@/lib/hub-progress";
+import {
+  buildDailyProgressReports,
+  buildHubCompletions,
+  buildHubStats,
+  CHROMA_LOCK_GAME_ID,
+} from "@/lib/hub-progress";
 import { readProgress } from "@/lib/progress-db";
 
-const empty = { synced: false, gameId: CHROMA_LOCK_GAME_ID, reports: [] };
+const empty = { synced: false, gameId: CHROMA_LOCK_GAME_ID, reports: [], completions: [] };
 
 export async function GET(request: Request) {
   const session = await getServerSession();
@@ -21,6 +26,8 @@ export async function GET(request: Request) {
       gameId: CHROMA_LOCK_GAME_ID,
       reports: buildDailyProgressReports(progress, { days }),
       stats: buildHubStats(progress),
+      progress,
+      completions: buildHubCompletions(progress, { days }),
     });
   } catch {
     return NextResponse.json({ ...empty, reason: "db_error" }, { status: 500 });

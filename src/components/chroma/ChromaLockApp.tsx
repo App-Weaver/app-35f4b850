@@ -55,9 +55,11 @@ import {
 } from "@/lib/audio";
 import {
   type PlayerProgress,
+  type PuzzleCompletionRecord,
   computeTotalSolved,
   createEmptyProgress,
   hasUnsyncedProgress,
+  mergeCompletions,
   mergeProgress,
 } from "@/lib/progress";
 import {
@@ -148,10 +150,16 @@ export function ChromaLockApp({ initialUser, hubBridge, accountOpen = false }: C
   useEffect(() => {
     const unsubscribe = hubBridge?.onLifecycle((event) => {
       setHubPaused(event === "pause");
-      if (event === "resume") setDailyDate(getLocalIsoDate());
+      if (event === "resume") {
+        setDailyDate(getLocalIsoDate());
+        syncProgressRef.current?.();
+      }
     });
     function handleVisibilityChange() {
-      if (document.visibilityState === "visible") setDailyDate(getLocalIsoDate());
+      if (document.visibilityState === "visible") {
+        setDailyDate(getLocalIsoDate());
+        syncProgressRef.current?.();
+      }
     }
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
@@ -195,6 +203,9 @@ export function ChromaLockApp({ initialUser, hubBridge, accountOpen = false }: C
         progressRef.current = merged;
         setProgress(merged);
         saveLocalProgress(merged, storageScope);
+        if (merged.tutorialCompleted) {
+          saveTutorialCompleted(true, storageScope);
+        }
         setCloudSynced(true);
       }).catch(() => {});
     }
@@ -210,7 +221,13 @@ export function ChromaLockApp({ initialUser, hubBridge, accountOpen = false }: C
       setProgress(localProg);
 
       const saved = loadSavedBoard(storageScope);
-      const tutorialDone = loadTutorialCompleted(storageScope);
+      const tutorialDone = loadTutorialCompleted(storageScope) || Boolean(localProg.tutorialCompleted);
+      if (tutorialDone && !localProg.tutorialCompleted) {
+        const withTutorial: PlayerProgress = { ...localProg, tutorialCompleted: true };
+        progressRef.current = withTutorial;
+        setProgress(withTutorial);
+        saveLocalProgress(withTutorial, storageScope);
+      }
       if (saved) {
         let restoredSpec: PuzzleSpec | null = null;
         if (saved.mode === "tutorial" && saved.levelNumber) {
@@ -329,10 +346,36 @@ export function ChromaLockApp({ initialUser, hubBridge, accountOpen = false }: C
         setHintStage(0);
         setAiTip(null);
 
+        const completedAt = new Date().toISOString();
+        const completionRecord: PuzzleCompletionRecord = {
+          id: `${spec.mode}:${spec.id}:${completedAt}`,
+          puzzleId: spec.id,
+          mode: spec.mode,
+          ...(spec.levelNumber !== undefined ? { levelNumber: spec.levelNumber } : {}),
+          difficulty: spec.difficulty,
+          date: activeDailyDate ?? completedAt.slice(0, 10),
+          ...(spec.seed ? { seed: spec.seed } : {}),
+          moves: nextMoves,
+          seconds: elapsedSeconds,
+          hintsUsed: nextHints,
+          completedAt,
+        };
+
         if (spec.mode === "tutorial") {
           if (spec.levelNumber === TUTORIAL_STEPS.length) {
             saveTutorialCompleted(true, storageScope);
             playWinChord(muted);
+            const prev = progressRef.current;
+            const next: PlayerProgress = {
+              ...prev,
+              tutorialCompleted: true,
+              completions: mergeCompletions([completionRecord], prev.completions ?? []),
+              updatedAt: completedAt,
+            };
+            progressRef.current = next;
+            setProgress(next);
+            saveLocalProgress(next, storageScope);
+            syncProgressRef.current?.();
           } else {
             playClueLockHum(muted, 6);
           }
@@ -352,8 +395,10 @@ export function ChromaLockApp({ initialUser, hubBridge, accountOpen = false }: C
             hard: prev.endlessSolved.hard,
             master: prev.endlessSolved.master ?? 0,
           },
+          tutorialCompleted: Boolean(prev.tutorialCompleted),
+          completions: mergeCompletions([completionRecord], prev.completions ?? []),
           totalSolved: prev.totalSolved,
-          updatedAt: new Date().toISOString(),
+          updatedAt: completedAt,
         };
 
         if (spec.mode === "campaign" && spec.levelNumber) {
@@ -370,13 +415,17 @@ export function ChromaLockApp({ initialUser, hubBridge, accountOpen = false }: C
           next.endlessSolved.master = (next.endlessSolved.master ?? 0) + 1;
         } else if (activeDailyDate) {
           const existing = next.dailyCompletions[activeDailyDate];
-          if (!existing || nextMoves < existing.moves) {
+          if (
+            !existing ||
+            nextMoves < existing.moves ||
+            (nextMoves === existing.moves && elapsedSeconds < existing.seconds)
+          ) {
             next.dailyCompletions[activeDailyDate] = {
               date: activeDailyDate,
               moves: nextMoves,
               seconds: elapsedSeconds,
               hintsUsed: nextHints,
-              completedAt: new Date().toISOString(),
+              completedAt,
             };
           }
         } else if (spec.mode === "endless") {
@@ -1238,7 +1287,14 @@ export function ChromaLockApp({ initialUser, hubBridge, accountOpen = false }: C
           currentLevel={spec.levelNumber}
           progress={progress}
           dailyDate={dailyDate}
-          dailyFooter={!hubBridge?.isEmbedded && <HubTransferCard reports={buildDailyProgressReports(progress)} />}
+          dailyFooter={
+            !hubBridge?.isEmbedded && (
+              <HubTransferCard
+                reports={buildDailyProgressReports(progress)}
+                progress={progress}
+              />
+            )
+          }
           onSelectTutorial={() => handleSelectTutorial(1)}
           onSelectCampaign={handleSelectCampaign}
           onSelectMaster={handleSelectMaster}

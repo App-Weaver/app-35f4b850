@@ -78,3 +78,42 @@ it("does not overwrite a row that keeps changing before the write", async () => 
   await expect(saveCloudProgress("player", [], createEmptyProgress())).resolves.toBeNull();
   expect(sql).toHaveBeenCalledTimes(10);
 });
+
+it("persists individual puzzle completion records to chroma_puzzle_completions when saving", async () => {
+  const completion = {
+    id: "campaign:campaign-2:2026-06-12T11:00:00.000Z",
+    puzzleId: "campaign-2",
+    mode: "campaign" as const,
+    levelNumber: 2,
+    difficulty: "easy" as const,
+    date: "2026-06-12",
+    moves: 3,
+    seconds: 19,
+    hintsUsed: 0,
+    completedAt: "2026-06-12T11:00:00.000Z",
+  };
+  sql.mockResolvedValueOnce([row])
+    .mockResolvedValueOnce([{ user_id: "player" }])
+    .mockResolvedValueOnce([]);
+
+  const saved = await saveCloudProgress("player", [], {
+    ...createEmptyProgress(),
+    campaignCompleted: [2],
+    tutorialCompleted: true,
+    completions: [completion],
+  });
+
+  expect(saved).toMatchObject({
+    campaignCompleted: [1, 2],
+    tutorialCompleted: true,
+    completions: [completion],
+  });
+  expect(sql).toHaveBeenCalledTimes(3);
+  expect(sql.mock.calls[2][0].join("?")).toContain("INSERT INTO chroma_puzzle_completions");
+  expect(sql.mock.calls[2].slice(1, 5)).toEqual([
+    completion.id,
+    "player",
+    "campaign-2",
+    "campaign",
+  ]);
+});

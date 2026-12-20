@@ -86,3 +86,73 @@ it("limits code creation per IP before touching the database and resets after th
     vi.useRealTimers();
   }
 });
+
+it("persists and returns full progress and puzzle completions in a transfer code", async () => {
+  const saved = new Map<string, { reports: unknown; progress: unknown }>();
+  sql.mockImplementation(async (strings: TemplateStringsArray, ...values: Array<string | null>) => {
+    const query = strings.join("?");
+    if (query.includes("INSERT INTO")) {
+      saved.set(values[0]!, {
+        reports: JSON.parse(values[1]!),
+        progress: values[2] ? JSON.parse(values[2]) : null,
+      });
+      return [{ code: values[0] }];
+    }
+    if (query.includes("RETURNING reports_json")) {
+      const entry = saved.get(values[0]!);
+      saved.delete(values[0]!);
+      return entry
+        ? [{ reports_json: entry.reports, progress_json: entry.progress }]
+        : [];
+    }
+    return [];
+  });
+
+  const completion = {
+    id: "campaign:campaign-1:2026-06-12T13:00:00.000Z",
+    puzzleId: "campaign-1",
+    mode: "campaign",
+    levelNumber: 1,
+    difficulty: "easy",
+    date: "2026-06-12",
+    moves: 2,
+    seconds: 15,
+    hintsUsed: 0,
+    completedAt: "2026-06-12T13:00:00.000Z",
+  };
+  const progress = {
+    campaignCompleted: [1, 2],
+    masterCompleted: [1],
+    dailyCompletions: {},
+    endlessSolved: { easy: 1, medium: 0, hard: 0, master: 0 },
+    tutorialCompleted: true,
+    completions: [completion],
+    totalSolved: 4,
+    updatedAt: "2026-06-12T13:00:00.000Z",
+  };
+
+  const issued = await POST(
+    new NextRequest(url, {
+      method: "POST",
+      body: JSON.stringify({ reports: [], progress }),
+      headers: { "x-forwarded-for": "198.51.100.42" },
+    }),
+  );
+  expect(issued.status).toBe(200);
+  const { code } = await issued.json();
+  const claimed = await GET(new NextRequest(`${url}?code=${code}`));
+  expect(claimed.status).toBe(200);
+  const claimedJson = await claimed.json();
+  expect(claimedJson).toMatchObject({
+    claimed: true,
+    gameId: "chroma-lock",
+    reports: [],
+    progress: {
+      campaignCompleted: [1, 2],
+      masterCompleted: [1],
+      tutorialCompleted: true,
+      totalSolved: 4,
+    },
+    completions: [completion],
+  });
+});

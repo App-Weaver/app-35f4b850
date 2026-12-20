@@ -1,5 +1,5 @@
 import { getSql } from "@/lib/db";
-import { createEmptyProgress, mergeProgress, type PlayerProgress } from "@/lib/progress";
+import { createEmptyProgress, hasUnsyncedProgress, mergeProgress, type PlayerProgress } from "@/lib/progress";
 import { ensureProgressSchema } from "@/lib/schema";
 
 interface DbProgressRow {
@@ -33,7 +33,7 @@ function rowToProgress(row: DbProgressRow): PlayerProgress {
 
 async function readProgressSnapshot(userId: string, linkedUserIds: string[]) {
   const sql = getSql();
-  if (!sql) return { progress: createEmptyProgress(), revision: null };
+  if (!sql) return { progress: createEmptyProgress(), revision: null, needsBackfill: false };
   await ensureProgressSchema();
   const rows = (await sql`
     SELECT user_id, xmin::text AS revision, campaign_completed, master_completed,
@@ -46,12 +46,20 @@ async function readProgressSnapshot(userId: string, linkedUserIds: string[]) {
     (progress, other) => progress ? mergeProgress(progress, other) : other,
     undefined as PlayerProgress | undefined,
   ) ?? createEmptyProgress();
-  const revision = rows.find((row) => row.user_id === userId)?.revision ?? null;
-  return { progress, revision };
+  const primary = rows.find((row) => row.user_id === userId);
+  const revision = primary?.revision ?? null;
+  const needsBackfill = rows.some((row) => row.user_id !== userId) &&
+    hasUnsyncedProgress(progress, primary ? rowToProgress(primary) : createEmptyProgress());
+  return { progress, revision, needsBackfill };
 }
 
 export async function readProgress(userId: string, linkedUserIds: string[] = []): Promise<PlayerProgress> {
   return (await readProgressSnapshot(userId, linkedUserIds)).progress;
+}
+
+export async function readCloudProgress(userId: string, linkedUserIds: string[] = []) {
+  const { progress, needsBackfill } = await readProgressSnapshot(userId, linkedUserIds);
+  return { progress, needsBackfill };
 }
 
 export async function saveCloudProgress(

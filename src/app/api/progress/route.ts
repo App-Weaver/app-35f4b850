@@ -5,7 +5,7 @@ import {
   type PlayerProgress,
   createEmptyProgress,
 } from "@/lib/progress";
-import { readProgress, saveCloudProgress } from "@/lib/progress-db";
+import { readCloudProgress, saveCloudProgress } from "@/lib/progress-db";
 
 export async function GET() {
   const session = await getServerSession();
@@ -22,8 +22,8 @@ export async function GET() {
   }
 
   try {
-    const progress = await readProgress(session.user.id, session.linkedUserIds);
-    return NextResponse.json({ progress, synced: true });
+    const snapshot = await readCloudProgress(session.user.id, session.linkedUserIds);
+    return NextResponse.json({ ...snapshot, synced: true });
   } catch {
     return NextResponse.json(
       { error: "Failed to load cloud progress." },

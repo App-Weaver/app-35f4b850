@@ -172,11 +172,15 @@ export function ChromaLockApp({ initialUser, hubBridge, accountOpen = false }: C
         if (cancelled) return;
         const response = await apiFetch("/api/progress", { cache: "no-store" });
         if (!response.ok || cancelled) return;
-        const data = (await response.json()) as { progress?: PlayerProgress; synced?: boolean };
+        const data = (await response.json()) as {
+          progress?: PlayerProgress;
+          synced?: boolean;
+          needsBackfill?: boolean;
+        };
         if (!data.synced || !data.progress || cancelled) return;
         let cloud = data.progress;
         const local = progressRef.current;
-        if (hasUnsyncedProgress(local, cloud)) {
+        if (data.needsBackfill || hasUnsyncedProgress(local, cloud)) {
           const saved = await apiFetch("/api/progress", {
             method: "POST",
             headers: { "Content-Type": "application/json" },

@@ -274,6 +274,7 @@ export function ModeSelectorModal({
   currentLevel,
   progress,
   dailyDate,
+  dailyFooter,
   onSelectTutorial,
   onSelectCampaign,
   onSelectMaster,
@@ -286,6 +287,7 @@ export function ModeSelectorModal({
   currentLevel?: number;
   progress: PlayerProgress;
   dailyDate: string;
+  dailyFooter?: React.ReactNode;
   onSelectTutorial: () => void;
   onSelectCampaign: (levelNumber: number) => void;
   onSelectMaster: (levelNumber: number) => void;
@@ -516,6 +518,7 @@ export function ModeSelectorModal({
             >
               {dailyDone ? "Replay Today's Lock" : "Play Daily Lock"}
             </button>
+            {dailyFooter}
           </div>
         )}
 

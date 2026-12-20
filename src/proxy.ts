@@ -10,8 +10,25 @@ function isProtectedPath(pathname: string) {
 }
 
 export async function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  const origin = request.headers.get("origin");
+  if (
+    origin &&
+    ["/api/progress", "/api/ai-coach", "/api/hub-summary", "/api/hub-transfer"].includes(pathname) &&
+    (origin === "capacitor://localhost" || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))
+  ) {
+    const response = request.method === "OPTIONS"
+      ? new NextResponse(null, { status: 204 })
+      : NextResponse.next();
+    response.headers.set("Access-Control-Allow-Origin", origin);
+    response.headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    response.headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    response.headers.append("Vary", "Origin");
+    return response;
+  }
+
   const hasSessionVerifier = request.nextUrl.searchParams.has("neon_auth_session_verifier");
-  if (!hasSessionVerifier && !isProtectedPath(request.nextUrl.pathname)) {
+  if (!hasSessionVerifier && !isProtectedPath(pathname)) {
     return NextResponse.next();
   }
 

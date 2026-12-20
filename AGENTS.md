@@ -19,3 +19,12 @@ This repository starts from the App Weaver starter, which already provides:
 - Favicon `src/app/icon.svg` and `viewport.themeColor` in `src/app/layout.tsx`.
 
 Keep these working and build on them. Change the placeholder page, metadata, icon, theme color and styles to fit the app.
+
+## Dual-build static hub target (`npm run build:hub`)
+
+Chroma Lock also ships a static Vite build (`dist/index.html`, `base: "./"`) for The Margin's native app without changing the standalone Next.js build.
+
+- `src/hub/HubApp.tsx` mounts `ChromaLockApp` and routes account management to The Margin.
+- `vite.hub.config.ts` aliases `next/link`, `next/navigation`, and `@/lib/auth/client` to local shims. Set `VITE_API_BASE` when building to override the deployed API URL.
+- `src/lib/hub-bridge.ts` speaks the Hub bridge, lifecycle, and auth protocols. Set `FIREBASE_PROJECT_ID` on the Next.js deployment to the same project ID as The Margin for Hub account sync. Standalone web continues using Neon Auth.
+- Keep the shared client components free of server-only imports and run `npm run build:hub` alongside `npm run build`.

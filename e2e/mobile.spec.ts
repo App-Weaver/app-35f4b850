@@ -18,6 +18,16 @@ test("refreshes the daily date on visibility and opens today's lock even with a 
     const raw = localStorage.getItem("chroma_lock_active_board_v1");
     return raw ? JSON.parse(raw).seed : null;
   })).toBe("chroma-daily-2026-06-14");
+
+  // Open Archive and play a previous day's puzzle
+  await page.getByTestId("modes-button").click();
+  await expect(page.getByTestId("daily-archive-grid")).toBeVisible();
+  await page.getByTestId("archive-date-2026-06-13").click();
+  await expect(page.getByTestId("mode-pill")).toContainText("Archive · Jun 13");
+  await expect.poll(() => page.evaluate(() => {
+    const raw = localStorage.getItem("chroma_lock_active_board_v1");
+    return raw ? JSON.parse(raw).seed : null;
+  })).toBe("chroma-daily-2026-06-13");
 });
 
 test("mobile 390x844: interactive tutorial (3 steps), spare-block win, and Campaign Level 1", async ({
@@ -98,10 +108,16 @@ test("mobile 390x844: interactive tutorial (3 steps), spare-block win, and Campa
   await expect(page.getByTestId("mode-pill")).toContainText("Tutorial 3/3");
   await page.getByTestId("tool-filter_c").click();
   await page.getByTestId("cell-1-1").click();
-  await expect(page.getByTestId("tutorial-next")).toContainText("Play L1");
+  await expect(page.getByTestId("tutorial-next")).toContainText("Play Daily");
   await page.getByTestId("tutorial-next").click();
 
-  // Now in Campaign Level 1
+  // Lands directly in Today's Daily Lock after completing the tutorial
+  await expect(page.getByTestId("mode-pill")).toContainText("Daily Lock · Today");
+
+  // Switch to Campaign Level 1 via Archive/Modes modal to verify campaign solve flow
+  await page.getByTestId("modes-button").click();
+  await page.getByTestId("mode-tab-campaign").click();
+  await page.getByRole("button", { name: /L1 ·/ }).click();
   await expect(page.getByTestId("mode-pill")).toContainText("L1 · First Shadow");
 
   // Inspect clue at (1,1)

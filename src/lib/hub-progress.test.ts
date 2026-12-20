@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildDailyProgressReports, buildHubStats } from "./hub-progress";
-import { createEmptyProgress } from "./progress";
+import { createEmptyProgress, type PlayerProgress } from "./progress";
 
 describe("Chroma Lock hub progress", () => {
   const progress = {
@@ -48,6 +48,27 @@ describe("Chroma Lock hub progress", () => {
     };
     expect(buildDailyProgressReports({ ...progress, dailyCompletions }).map((r) => r.date))
       .toEqual(["2026-06-12", "2026-05-12"]);
+  });
+
+  it("includes older archive puzzles solved recently inside a narrow days window", () => {
+    const withArchiveSolve: PlayerProgress = {
+      ...progress,
+      dailyCompletions: {
+        ...progress.dailyCompletions,
+        "2026-04-01": {
+          date: "2026-04-01",
+          moves: 4,
+          seconds: 25,
+          hintsUsed: 0,
+          completedAt: "2026-06-12T15:00:00.000Z",
+        },
+      },
+    };
+    const reports = buildDailyProgressReports(withArchiveSolve, {
+      days: 14,
+      referenceDate: new Date("2026-06-13T00:00:00.000Z"),
+    });
+    expect(reports.map((r) => r.date)).toEqual(["2026-06-12", "2026-04-01"]);
   });
 
   it("reports no daily activity before the player has solved anything", () => {

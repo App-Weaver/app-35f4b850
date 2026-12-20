@@ -8,7 +8,7 @@ import {
 } from "@/lib/progress";
 
 export const CHROMA_LOCK_GAME_ID = "chroma-lock";
-export const MAX_TRANSFER_REPORTS = 60;
+export const MAX_TRANSFER_REPORTS = 90;
 
 export type GameProgressStatus = "unplayed" | "in-progress" | "solved";
 
@@ -55,9 +55,15 @@ export function buildDailyProgressReports(
   const cutoff = new Date(referenceDate);
   if (days !== undefined) cutoff.setUTCDate(cutoff.getUTCDate() - days);
   const cutoffDate = days === undefined ? "" : cutoff.toISOString().slice(0, 10);
+  const cutoffIso = days === undefined ? "" : cutoff.toISOString();
 
   return Object.keys(progress.dailyCompletions)
-    .filter((date) => isReportDate(date) && date >= cutoffDate)
+    .filter((date) => {
+      if (!isReportDate(date)) return false;
+      if (!cutoffDate) return true;
+      const rec = progress.dailyCompletions[date];
+      return date >= cutoffDate || (Boolean(rec?.completedAt) && rec.completedAt >= cutoffIso);
+    })
     .sort((a, b) => b.localeCompare(a))
     .slice(0, limit)
     .map((date) => dailyReport(date, progress.dailyCompletions[date]));

@@ -4,9 +4,17 @@ import type {
   GameProgressMetrics,
   GameProgressReport,
   GameProgressStatus,
+  buildHubStats,
 } from "@/lib/hub-progress";
+import type { PlayerProgress, PuzzleCompletionRecord } from "@/lib/progress";
 
 export type { GameProgressMetrics, GameProgressReport, GameProgressStatus };
+
+export interface HubProgressExtras {
+  stats?: ReturnType<typeof buildHubStats>;
+  progress?: PlayerProgress;
+  completions?: PuzzleCompletionRecord[];
+}
 
 export const HUB_BRIDGE_CHANNEL = "GAME_HUB_BRIDGE_V1" as const;
 export const HUB_LIFECYCLE_CHANNEL = "GAME_HUB_LIFECYCLE_V1" as const;
@@ -46,7 +54,10 @@ export interface HubBridge {
   isRewardedAdReady(placement: RewardedPlacement): Promise<boolean>;
   requestRewardedAd(placement: RewardedPlacement): Promise<RewardedAdResult>;
   notifyBreakPoint(reason: BreakPointReason): Promise<void>;
-  reportProgress(reports: GameProgressReport | GameProgressReport[]): Promise<void>;
+  reportProgress(
+    reports: GameProgressReport | GameProgressReport[],
+    extra?: HubProgressExtras,
+  ): Promise<void>;
   exitToHub(): void;
   onLifecycle(listener: (event: LifecycleEventType) => void): () => void;
   onAuthChange(listener: (session: HubAuthSession | null) => void): () => void;
@@ -223,10 +234,16 @@ export function createHubBridge(): HubBridge {
         reason: "timeout",
       })),
     notifyBreakPoint: (reason) => call<void>("notifyBreakPoint", { reason }),
-    reportProgress: (input) => {
+    reportProgress: (input, extra) => {
       const reports = Array.isArray(input) ? input : [input];
-      if (reports.length === 0) return Promise.resolve();
-      return call<void>("reportProgress", { reports }).catch(() => {});
+      const hasExtras = Boolean(extra && (extra.progress || extra.completions?.length || extra.stats));
+      if (reports.length === 0 && !hasExtras) return Promise.resolve();
+      return call<void>("reportProgress", {
+        reports,
+        ...(extra?.stats ? { stats: extra.stats } : {}),
+        ...(extra?.progress ? { progress: extra.progress } : {}),
+        ...(extra?.completions ? { completions: extra.completions } : {}),
+      }).catch(() => {});
     },
     exitToHub: () => {
       window.parent.postMessage({

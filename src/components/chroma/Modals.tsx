@@ -25,6 +25,11 @@ import {
   type PlayerProgress,
   getCurrentAndNextMilestone,
 } from "@/lib/progress";
+import {
+  DAILY_ARCHIVE_COUNT,
+  formatShortArchiveDate,
+  getArchiveDates,
+} from "@/lib/daily-archive";
 import { CrystalGem, getCrystalCut } from "./CrystalGem";
 
 const CMY_MASKS: ColorMask[] = [0, 1, 2, 4, 3, 5, 6, 7];
@@ -272,6 +277,7 @@ export function CmyGuideModal({ onClose }: { onClose: () => void }) {
 export function ModeSelectorModal({
   currentMode,
   currentLevel,
+  activeDailyDate,
   progress,
   dailyDate,
   dailyFooter,
@@ -285,6 +291,7 @@ export function ModeSelectorModal({
 }: {
   currentMode: GameMode;
   currentLevel?: number;
+  activeDailyDate?: string | null;
   progress: PlayerProgress;
   dailyDate: string;
   dailyFooter?: React.ReactNode;
@@ -292,15 +299,19 @@ export function ModeSelectorModal({
   onSelectCampaign: (levelNumber: number) => void;
   onSelectMaster: (levelNumber: number) => void;
   onSelectMasterEndless: () => void;
-  onSelectDaily: () => void;
+  onSelectDaily: (date?: string) => void;
   onSelectEndless: (difficulty: Difficulty) => void;
   onClose: () => void;
 }) {
-  const [tab, setTab] = useState<"campaign" | "master" | "daily" | "endless">(
-    currentMode === "tutorial" ? "campaign" : currentMode,
+  const [tab, setTab] = useState<"daily" | "campaign" | "master" | "endless">(
+    currentMode === "tutorial" ? "daily" : currentMode,
   );
-  const dailyDone = Boolean(progress.dailyCompletions[dailyDate]);
+  const [archiveCount, setArchiveCount] = useState(DAILY_ARCHIVE_COUNT);
+  const dailyRecord = progress.dailyCompletions[dailyDate];
+  const dailyDone = Boolean(dailyRecord);
   const dailyCount = Object.keys(progress.dailyCompletions).length;
+  const archiveDates = getArchiveDates(dailyDate, archiveCount).slice(1);
+  const archiveSolvedInWindow = archiveDates.filter((d) => Boolean(progress.dailyCompletions[d])).length;
   const milestone = getCurrentAndNextMilestone(progress);
 
   return (
@@ -337,9 +348,9 @@ export function ModeSelectorModal({
         <div className="mb-3 grid grid-cols-4 gap-1 rounded-xl bg-slate-900/90 p-1">
           {(
             [
+              { id: "daily", label: "Daily", Icon: Calendar },
               { id: "campaign", label: "Campaign", Icon: Layers },
               { id: "master", label: "Master", Icon: Sparkles },
-              { id: "daily", label: "Daily", Icon: Calendar },
               { id: "endless", label: "Endless", Icon: InfinityIcon },
             ] as const
           ).map(({ id, label, Icon }) => (
@@ -487,37 +498,105 @@ export function ModeSelectorModal({
         )}
 
         {tab === "daily" && (
-          <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-sm font-bold text-white">
-                  Daily Lock · {dailyDate}
+          <div className="space-y-3">
+            <div className="space-y-2.5 rounded-xl border border-cyan-400/35 bg-gradient-to-b from-cyan-950/35 to-slate-900/80 p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-sm font-bold text-white">
+                    Daily Lock · {dailyDate}
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    Deterministic 5×5 puzzle — same board worldwide
+                  </div>
                 </div>
-                <div className="text-xs text-slate-400">
-                  Deterministic 5×5 puzzle — same board worldwide
-                </div>
+                {dailyDone && (
+                  <span className="shrink-0 rounded-full bg-emerald-500/20 px-2.5 py-1 text-[11px] font-bold text-emerald-300">
+                    Solved · {dailyRecord.moves}m
+                  </span>
+                )}
               </div>
-              {dailyDone && (
-                <span className="rounded-full bg-emerald-500/20 px-2.5 py-1 text-[11px] font-bold text-emerald-300">
-                  Solved ✓
-                </span>
-              )}
+              <div className="text-xs text-slate-300">
+                Cumulative Daily Locks solved:{" "}
+                <strong className="text-cyan-300">{dailyCount}</strong> (never resets on
+                missed days)
+              </div>
+              <button
+                type="button"
+                data-testid="play-today-daily"
+                onClick={() => {
+                  onSelectDaily();
+                  onClose();
+                }}
+                className="w-full min-h-[44px] rounded-xl bg-cyan-400 font-bold text-slate-950 transition hover:bg-cyan-300 active:scale-[0.98]"
+              >
+                {dailyDone ? "Replay Today's Lock" : "Play Daily Lock"}
+              </button>
             </div>
-            <div className="text-xs text-slate-300">
-              Cumulative Daily Locks solved:{" "}
-              <strong className="text-cyan-300">{dailyCount}</strong> (never resets on
-              missed days)
+
+            {/* Playable Daily Archive */}
+            <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-3">
+              <div className="mb-2 flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-bold text-white">Daily Archive</div>
+                  <div className="text-[11px] text-slate-400">
+                    {archiveSolvedInWindow} / {archiveDates.length} past locks solved
+                  </div>
+                </div>
+                {archiveCount < 90 && (
+                  <button
+                    type="button"
+                    data-testid="archive-load-more"
+                    onClick={() => setArchiveCount((c) => Math.min(90, c + 30))}
+                    className="rounded-lg border border-slate-700 bg-slate-800/80 px-2 py-1 text-[11px] font-semibold text-slate-300 transition hover:border-cyan-400/50 hover:text-white active:scale-95"
+                  >
+                    +30 days
+                  </button>
+                )}
+              </div>
+              <div
+                data-testid="daily-archive-grid"
+                className="grid max-h-[200px] grid-cols-3 gap-1.5 overflow-y-auto pr-0.5"
+              >
+                {archiveDates.map((date) => {
+                  const rec = progress.dailyCompletions[date];
+                  const solved = Boolean(rec);
+                  const active = currentMode === "daily" && activeDailyDate === date;
+                  const { weekday, monthDay } = formatShortArchiveDate(date);
+                  return (
+                    <button
+                      key={date}
+                      type="button"
+                      data-testid={`archive-date-${date}`}
+                      onClick={() => {
+                        onSelectDaily(date);
+                        onClose();
+                      }}
+                      className={`flex min-h-[48px] flex-col items-start justify-center rounded-lg border px-2 py-1.5 text-left transition active:scale-[0.97] ${
+                        active
+                          ? "border-cyan-400 bg-cyan-400/20"
+                          : solved
+                            ? "border-emerald-500/40 bg-emerald-500/10 hover:border-emerald-400/70"
+                            : "border-slate-800 bg-slate-950/60 hover:border-slate-600"
+                      }`}
+                    >
+                      <div className="flex w-full items-center justify-between text-[10px] font-semibold text-slate-400">
+                        <span>{weekday}</span>
+                        {solved && <Check className="h-3 w-3 text-emerald-400" />}
+                      </div>
+                      <div className="flex w-full items-baseline justify-between gap-1">
+                        <span className="text-[11px] font-bold text-white">{monthDay}</span>
+                        {rec && (
+                          <span className="font-mono text-[10px] text-emerald-300">
+                            {rec.moves}m
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                onSelectDaily();
-                onClose();
-              }}
-              className="w-full min-h-[44px] rounded-xl bg-cyan-400 font-bold text-slate-950 transition hover:bg-cyan-300 active:scale-[0.98]"
-            >
-              {dailyDone ? "Replay Today's Lock" : "Play Daily Lock"}
-            </button>
+
             {dailyFooter}
           </div>
         )}

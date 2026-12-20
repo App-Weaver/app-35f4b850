@@ -4,10 +4,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link";
 import {
   BookOpen,
+  Calendar,
   ChevronDown,
   Cloud,
   Eraser,
-  Layers,
   Lightbulb,
   LogIn,
   RotateCcw,
@@ -18,7 +18,7 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import { CAMPAIGN_LEVELS, getCampaignLevel } from "@/engine/campaign";
+import { getCampaignLevel } from "@/engine/campaign";
 import {
   generateDailyPuzzle,
   generatePuzzle,
@@ -75,7 +75,15 @@ import {
 import { SignOutButton } from "@/components/sign-out-button";
 import { HubTransferCard } from "@/components/hub-transfer-card";
 import { apiFetch, hasHubApiBackend, type HubBridge } from "@/lib/hub-bridge";
-import { buildDailyProgressReports } from "@/lib/hub-progress";
+import {
+  buildDailyProgressReports,
+  buildHubCompletions,
+  buildHubStats,
+} from "@/lib/hub-progress";
+import {
+  findNextUnsolvedArchiveDate,
+  formatShortArchiveDate,
+} from "@/lib/daily-archive";
 import {
   CmyGuideModal,
   ModeSelectorModal,
@@ -269,8 +277,9 @@ export function ChromaLockApp({ initialUser, hubBridge, accountOpen = false }: C
           }
         }
       } else if (tutorialDone) {
-        setSpec(CAMPAIGN_LEVELS[0]);
-        setActiveTool(defaultToolForSpec(CAMPAIGN_LEVELS[0]));
+        const todaySpec = generateDailyPuzzle(getLocalIsoDate());
+        setSpec(todaySpec);
+        setActiveTool(defaultToolForSpec(todaySpec));
       }
       setHydrated(true);
       syncProgress();
@@ -285,7 +294,10 @@ export function ChromaLockApp({ initialUser, hubBridge, accountOpen = false }: C
 
   useEffect(() => {
     if (!hydrated || !hubBridge?.isEmbedded) return;
-    void hubBridge.reportProgress(buildDailyProgressReports(progress, { days: 14 }));
+    const reports = buildDailyProgressReports(progress);
+    const stats = buildHubStats(progress);
+    const completions = buildHubCompletions(progress);
+    void hubBridge.reportProgress(reports, { stats, progress, completions });
   }, [hydrated, hubBridge, progress]);
 
   const dailyInProgress = Boolean(activeDailyDate && moves > 0 && !hasWonCurrent && !progress.dailyCompletions[activeDailyDate]);
@@ -481,13 +493,17 @@ export function ChromaLockApp({ initialUser, hubBridge, accountOpen = false }: C
       loadPuzzle(getTutorialStep(currentStep + 1).spec);
     } else {
       saveTutorialCompleted(true, storageScope);
-      loadPuzzle(getCampaignLevel(1));
+      const today = getLocalIsoDate();
+      setDailyDate(today);
+      loadPuzzle(generateDailyPuzzle(today));
     }
   }, [spec.levelNumber, loadPuzzle, storageScope]);
 
   const handleSkipTutorial = useCallback(() => {
     saveTutorialCompleted(true, storageScope);
-    loadPuzzle(getCampaignLevel(1));
+    const today = getLocalIsoDate();
+    setDailyDate(today);
+    loadPuzzle(generateDailyPuzzle(today));
   }, [loadPuzzle, storageScope]);
 
   const handleSelectCampaign = useCallback(
@@ -511,11 +527,18 @@ export function ChromaLockApp({ initialUser, hubBridge, accountOpen = false }: C
     loadPuzzle(generateMasterPuzzle(seed));
   }, [loadPuzzle]);
 
-  const handleSelectDaily = useCallback(() => {
-    const today = getLocalIsoDate();
-    setDailyDate(today);
-    loadPuzzle(generateDailyPuzzle(today));
-  }, [loadPuzzle]);
+  const handleSelectDaily = useCallback(
+    (dateStr?: string) => {
+      const today = getLocalIsoDate();
+      setDailyDate(today);
+      const targetDate =
+        dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr) && dateStr <= today
+          ? dateStr
+          : today;
+      loadPuzzle(generateDailyPuzzle(targetDate));
+    },
+    [loadPuzzle],
+  );
 
   const handleSelectEndless = useCallback(
     (difficulty: Difficulty) => {
@@ -759,9 +782,27 @@ export function ChromaLockApp({ initialUser, hubBridge, accountOpen = false }: C
     }
   }, [activeHint, placements, simulation, spec]);
 
-  // Win primary action (1-tap <300ms instant next level / play again)
+  const nextUnsolvedArchiveDate = useMemo(
+    () =>
+      findNextUnsolvedArchiveDate(
+        dailyDate,
+        progress.dailyCompletions,
+        activeDailyDate ?? undefined,
+      ),
+    [dailyDate, progress.dailyCompletions, activeDailyDate],
+  );
+
+  // Win primary action (1-tap <300ms instant next level / archive / play again)
   const winPrimaryAction = useCallback(() => {
-    if (spec.mode === "campaign" && spec.levelNumber && spec.levelNumber < 8) {
+    if (spec.mode === "daily") {
+      if (activeDailyDate && activeDailyDate !== dailyDate && !progress.dailyCompletions[dailyDate]) {
+        handleSelectDaily();
+      } else if (nextUnsolvedArchiveDate) {
+        handleSelectDaily(nextUnsolvedArchiveDate);
+      } else {
+        handleSelectEndless("medium");
+      }
+    } else if (spec.mode === "campaign" && spec.levelNumber && spec.levelNumber < 8) {
       handleSelectCampaign(spec.levelNumber + 1);
     } else if (
       spec.mode === "master" &&
@@ -774,10 +815,15 @@ export function ChromaLockApp({ initialUser, hubBridge, accountOpen = false }: C
     } else if (spec.mode === "endless") {
       handleSelectEndless(spec.difficulty);
     } else {
-      handleSelectEndless("medium");
+      handleSelectDaily();
     }
   }, [
     spec,
+    activeDailyDate,
+    dailyDate,
+    progress.dailyCompletions,
+    nextUnsolvedArchiveDate,
+    handleSelectDaily,
     handleSelectCampaign,
     handleSelectMaster,
     handleSelectMasterEndless,
@@ -785,17 +831,23 @@ export function ChromaLockApp({ initialUser, hubBridge, accountOpen = false }: C
   ]);
 
   const winPrimaryLabel =
-    spec.mode === "campaign" && spec.levelNumber && spec.levelNumber < 8
-      ? `Next: Level ${spec.levelNumber + 1}`
-      : spec.mode === "master" &&
-          spec.levelNumber &&
-          spec.levelNumber < MASTER_LEVELS.length
-        ? `Next: Master ${spec.levelNumber + 1}`
-        : spec.mode === "master"
-          ? "Next Master 6×6"
-          : spec.mode === "endless"
-            ? "Play Again"
-            : "Play Endless 5×5";
+    spec.mode === "daily"
+      ? activeDailyDate && activeDailyDate !== dailyDate && !progress.dailyCompletions[dailyDate]
+        ? "Play Today's Lock"
+        : nextUnsolvedArchiveDate
+          ? `Archive · ${formatShortArchiveDate(nextUnsolvedArchiveDate).monthDay}`
+          : "Play Endless 5×5"
+      : spec.mode === "campaign" && spec.levelNumber && spec.levelNumber < 8
+        ? `Next: Level ${spec.levelNumber + 1}`
+        : spec.mode === "master" &&
+            spec.levelNumber &&
+            spec.levelNumber < MASTER_LEVELS.length
+          ? `Next: Master ${spec.levelNumber + 1}`
+          : spec.mode === "master"
+            ? "Next Master 6×6"
+            : spec.mode === "endless"
+              ? "Play Again"
+              : "Play Daily Lock";
 
   const selectedClueStatus = useMemo(() => {
     if (!selectedClue) return null;
@@ -873,7 +925,9 @@ export function ChromaLockApp({ initialUser, hubBridge, accountOpen = false }: C
                       ? `M${spec.levelNumber} · ${spec.title}`
                       : "Prism Master 6×6"
                     : spec.mode === "daily"
-                      ? "Daily Lock"
+                      ? activeDailyDate && activeDailyDate !== dailyDate
+                        ? `Archive · ${formatShortArchiveDate(activeDailyDate).monthDay}`
+                        : "Daily Lock · Today"
                       : `${spec.difficulty[0].toUpperCase()}${spec.difficulty.slice(1)} Lock`}
             </div>
           </div>
@@ -1004,7 +1058,7 @@ export function ChromaLockApp({ initialUser, hubBridge, accountOpen = false }: C
               >
                 {activeTutorialStep.stepNumber < TUTORIAL_STEPS.length
                   ? "Next →"
-                  : "Play L1 →"}
+                  : "Play Daily →"}
               </button>
             ) : (
               <button
@@ -1271,8 +1325,8 @@ export function ChromaLockApp({ initialUser, hubBridge, accountOpen = false }: C
               onClick={() => setShowModes(true)}
               className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-cyan-500/30 bg-cyan-500/10 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/20 active:scale-95"
             >
-              <Layers className="h-3.5 w-3.5" />
-              Modes
+              <Calendar className="h-3.5 w-3.5" />
+              Archive
             </button>
           </div>
         </div>
@@ -1285,6 +1339,7 @@ export function ChromaLockApp({ initialUser, hubBridge, accountOpen = false }: C
         <ModeSelectorModal
           currentMode={spec.mode}
           currentLevel={spec.levelNumber}
+          activeDailyDate={activeDailyDate}
           progress={progress}
           dailyDate={dailyDate}
           dailyFooter={

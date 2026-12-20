@@ -16,8 +16,14 @@ export async function GET(request: Request) {
   if (!session) return NextResponse.json({ ...empty, reason: "unauthorized" }, { status: 401 });
   if (!getSql()) return NextResponse.json({ ...empty, reason: "db_unconfigured" });
 
-  const rawDays = Number.parseInt(new URL(request.url).searchParams.get("days") ?? "", 10);
-  const days = Number.isFinite(rawDays) ? Math.max(1, Math.min(60, rawDays)) : 14;
+  const rawDaysParam = new URL(request.url).searchParams.get("days");
+  const parsedDays = Number.parseInt(rawDaysParam ?? "", 10);
+  const days =
+    rawDaysParam === "all"
+      ? undefined
+      : Number.isFinite(parsedDays)
+        ? Math.max(1, Math.min(365, parsedDays))
+        : 60;
 
   try {
     const progress = await readProgress(session.user.id, session.linkedUserIds);

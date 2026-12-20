@@ -57,6 +57,7 @@ import {
   type PlayerProgress,
   computeTotalSolved,
   createEmptyProgress,
+  hasUnsyncedProgress,
   mergeProgress,
 } from "@/lib/progress";
 import {
@@ -156,16 +157,24 @@ export function ChromaLockApp({ initialUser, hubBridge, accountOpen = false }: C
       if (!userId || !hasHubApiBackend()) return;
       pending = pending.then(async () => {
         if (cancelled) return;
-        const local = progressRef.current;
-        const response = await apiFetch("/api/progress", computeTotalSolved(local) > 0 ? {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ progress: local }),
-        } : undefined);
+        const response = await apiFetch("/api/progress", { cache: "no-store" });
         if (!response.ok || cancelled) return;
         const data = (await response.json()) as { progress?: PlayerProgress; synced?: boolean };
         if (!data.synced || !data.progress || cancelled) return;
-        const merged = mergeProgress(progressRef.current, data.progress);
+        let cloud = data.progress;
+        const local = progressRef.current;
+        if (hasUnsyncedProgress(local, cloud)) {
+          const saved = await apiFetch("/api/progress", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ progress: local }),
+          });
+          if (!saved.ok || cancelled) return;
+          const result = (await saved.json()) as { progress?: PlayerProgress; synced?: boolean };
+          if (!result.synced || !result.progress || cancelled) return;
+          cloud = result.progress;
+        }
+        const merged = mergeProgress(cloud, progressRef.current);
         progressRef.current = merged;
         setProgress(merged);
         saveLocalProgress(merged, storageScope);

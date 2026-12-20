@@ -130,6 +130,18 @@ export function mergeProgress(a: PlayerProgress, b: PlayerProgress): PlayerProgr
   return merged;
 }
 
+export function hasUnsyncedProgress(local: PlayerProgress, cloud: PlayerProgress): boolean {
+  return local.campaignCompleted.some((level) => !cloud.campaignCompleted.includes(level)) ||
+    (local.masterCompleted ?? []).some((level) => !cloud.masterCompleted?.includes(level)) ||
+    Object.entries(local.dailyCompletions).some(([date, record]) => {
+      const saved = cloud.dailyCompletions[date];
+      return !saved || record.moves < saved.moves;
+    }) ||
+    (["easy", "medium", "hard", "master"] as const).some(
+      (difficulty) => (local.endlessSolved[difficulty] ?? 0) > (cloud.endlessSolved[difficulty] ?? 0),
+    );
+}
+
 export function getCurrentAndNextMilestone(progress: PlayerProgress): {
   current: RankMilestone | null;
   next: RankMilestone | null;

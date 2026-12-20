@@ -3,6 +3,8 @@ import { createEmptyProgress, mergeProgress, type PlayerProgress } from "@/lib/p
 import { ensureProgressSchema } from "@/lib/schema";
 
 interface DbProgressRow {
+  user_id: string;
+  revision: string;
   campaign_completed: number[] | null;
   master_completed: number[] | null;
   daily_completions: PlayerProgress["dailyCompletions"] | null;
@@ -29,18 +31,61 @@ function rowToProgress(row: DbProgressRow): PlayerProgress {
   };
 }
 
-export async function readProgress(userId: string, linkedUserIds: string[] = []): Promise<PlayerProgress> {
+async function readProgressSnapshot(userId: string, linkedUserIds: string[]) {
   const sql = getSql();
-  if (!sql) return createEmptyProgress();
+  if (!sql) return { progress: createEmptyProgress(), revision: null };
   await ensureProgressSchema();
   const rows = (await sql`
-    SELECT campaign_completed, master_completed, daily_completions, endless_solved, total_solved, updated_at
+    SELECT user_id, xmin::text AS revision, campaign_completed, master_completed,
+      daily_completions, endless_solved, total_solved, updated_at
     FROM chroma_player_progress
     WHERE user_id = ANY(${[userId, ...linkedUserIds]}::text[])
     ORDER BY (user_id = ${userId}) DESC
   `) as DbProgressRow[];
-  return rows.map(rowToProgress).reduce(
+  const progress = rows.map(rowToProgress).reduce(
     (progress, other) => progress ? mergeProgress(progress, other) : other,
     undefined as PlayerProgress | undefined,
   ) ?? createEmptyProgress();
+  const revision = rows.find((row) => row.user_id === userId)?.revision ?? null;
+  return { progress, revision };
+}
+
+export async function readProgress(userId: string, linkedUserIds: string[] = []): Promise<PlayerProgress> {
+  return (await readProgressSnapshot(userId, linkedUserIds)).progress;
+}
+
+export async function saveCloudProgress(
+  userId: string,
+  linkedUserIds: string[],
+  incoming: PlayerProgress,
+): Promise<PlayerProgress | null> {
+  const sql = getSql();
+  if (!sql) return null;
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const { progress, revision } = await readProgressSnapshot(userId, linkedUserIds);
+    const merged = mergeProgress(progress, incoming);
+    const rows = await sql`
+      INSERT INTO chroma_player_progress (
+        user_id, campaign_completed, master_completed, daily_completions,
+        endless_solved, total_solved, updated_at
+      ) VALUES (
+        ${userId}, ${JSON.stringify(merged.campaignCompleted)}::jsonb,
+        ${JSON.stringify(merged.masterCompleted)}::jsonb, ${JSON.stringify(merged.dailyCompletions)}::jsonb,
+        ${JSON.stringify(merged.endlessSolved)}::jsonb, ${merged.totalSolved}, NOW()
+      )
+      ON CONFLICT (user_id) DO UPDATE SET
+        campaign_completed = EXCLUDED.campaign_completed,
+        master_completed = EXCLUDED.master_completed,
+        daily_completions = EXCLUDED.daily_completions,
+        endless_solved = EXCLUDED.endless_solved,
+        total_solved = EXCLUDED.total_solved,
+        updated_at = NOW()
+      WHERE chroma_player_progress.xmin::text = ${revision}
+      RETURNING user_id
+    `;
+    if (rows.length > 0) return merged;
+  }
+
+  return null;
 }

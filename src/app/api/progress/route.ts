@@ -4,9 +4,8 @@ import { getSql } from "@/lib/db";
 import {
   type PlayerProgress,
   createEmptyProgress,
-  mergeProgress,
 } from "@/lib/progress";
-import { readProgress } from "@/lib/progress-db";
+import { readProgress, saveCloudProgress } from "@/lib/progress-db";
 
 export async function GET() {
   const session = await getServerSession();
@@ -56,38 +55,11 @@ export async function POST(request: Request) {
   }
 
   try {
-    const existing = await readProgress(session.user.id, session.linkedUserIds);
-    const merged = mergeProgress(existing, incoming);
-
-    await sql`
-      INSERT INTO chroma_player_progress (
-        user_id,
-        campaign_completed,
-        master_completed,
-        daily_completions,
-        endless_solved,
-        total_solved,
-        updated_at
-      )
-      VALUES (
-        ${session.user.id},
-        ${JSON.stringify(merged.campaignCompleted)}::jsonb,
-        ${JSON.stringify(merged.masterCompleted)}::jsonb,
-        ${JSON.stringify(merged.dailyCompletions)}::jsonb,
-        ${JSON.stringify(merged.endlessSolved)}::jsonb,
-        ${merged.totalSolved},
-        NOW()
-      )
-      ON CONFLICT (user_id) DO UPDATE SET
-        campaign_completed = EXCLUDED.campaign_completed,
-        master_completed = EXCLUDED.master_completed,
-        daily_completions = EXCLUDED.daily_completions,
-        endless_solved = EXCLUDED.endless_solved,
-        total_solved = EXCLUDED.total_solved,
-        updated_at = NOW()
-    `;
-
-    return NextResponse.json({ progress: merged, synced: true });
+    const progress = await saveCloudProgress(session.user.id, session.linkedUserIds ?? [], incoming);
+    if (!progress) {
+      return NextResponse.json({ error: "Cloud progress changed. Please retry." }, { status: 409 });
+    }
+    return NextResponse.json({ progress, synced: true });
   } catch {
     return NextResponse.json(
       { error: "Failed to save cloud progress." },

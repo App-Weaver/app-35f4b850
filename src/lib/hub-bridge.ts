@@ -79,7 +79,7 @@ export function apiFetch(path: `/api/${string}`, init?: RequestInit): Promise<Re
   if (!hasHubApiBackend()) return Promise.reject(new Error("No Hub API configured"));
   if (!isHubStaticBundle) return fetch(apiUrl(path), init);
   const headers = new Headers(init?.headers);
-  if (currentHubAuthToken && path === "/api/progress") {
+  if (currentHubAuthToken && (path === "/api/progress" || path === "/api/ai-coach")) {
     headers.set("Authorization", `Bearer ${currentHubAuthToken}`);
   }
   return fetch(apiUrl(path), { ...init, credentials: "omit", headers });

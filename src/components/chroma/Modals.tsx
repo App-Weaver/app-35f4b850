@@ -280,6 +280,7 @@ export function ModeSelectorModal({
   activeDailyDate,
   progress,
   dailyDate,
+  canResumeToday,
   dailyFooter,
   onSelectTutorial,
   onSelectCampaign,
@@ -294,12 +295,13 @@ export function ModeSelectorModal({
   activeDailyDate?: string | null;
   progress: PlayerProgress;
   dailyDate: string;
+  canResumeToday: boolean;
   dailyFooter?: React.ReactNode;
   onSelectTutorial: () => void;
   onSelectCampaign: (levelNumber: number) => void;
   onSelectMaster: (levelNumber: number) => void;
   onSelectMasterEndless: () => void;
-  onSelectDaily: (date?: string) => void;
+  onSelectDaily: (date?: string, replayDate?: string) => void;
   onSelectEndless: (difficulty: Difficulty) => void;
   onClose: () => void;
 }) {
@@ -309,6 +311,7 @@ export function ModeSelectorModal({
   const [archiveCount, setArchiveCount] = useState(DAILY_ARCHIVE_COUNT);
   const dailyRecord = progress.dailyCompletions[dailyDate];
   const dailyDone = Boolean(dailyRecord);
+  const replayToday = dailyDone && !canResumeToday;
   const dailyCount = Object.keys(progress.dailyCompletions).length;
   const archiveDates = getArchiveDates(dailyDate, archiveCount).slice(1);
   const archiveSolvedInWindow = archiveDates.filter((d) => Boolean(progress.dailyCompletions[d])).length;
@@ -524,12 +527,12 @@ export function ModeSelectorModal({
                 type="button"
                 data-testid="play-today-daily"
                 onClick={() => {
-                  onSelectDaily();
+                  onSelectDaily(undefined, replayToday ? dailyDate : undefined);
                   onClose();
                 }}
                 className="w-full min-h-[44px] rounded-xl bg-cyan-400 font-bold text-slate-950 transition hover:bg-cyan-300 active:scale-[0.98]"
               >
-                {dailyDone ? "Replay Today's Lock" : "Play Daily Lock"}
+                {canResumeToday ? "Resume Today's Lock" : replayToday ? "Replay Today's Lock" : "Play Daily Lock"}
               </button>
             </div>
 

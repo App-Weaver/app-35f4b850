@@ -3,10 +3,23 @@ import {
   findNextUnsolvedArchiveDate,
   formatShortArchiveDate,
   getArchiveDates,
+  getArchiveLaunchDate,
   shiftIsoDate,
 } from "./daily-archive";
 
 describe("daily-archive utilities", () => {
+  it("reads a past date from a hub launch URL", () => {
+    expect(getArchiveLaunchDate(new URLSearchParams("hub=1&archive=2024-02-29"), "2024-03-01"))
+      .toBe("2024-02-29");
+  });
+
+  it.each(["hub=1", "archive=2024-03-01", "archive=2024-03-02", "archive=2024-02-30", "archive=yesterday"])(
+    "ignores URLs without a valid past date (%s)",
+    (query) => {
+      expect(getArchiveLaunchDate(new URLSearchParams(query), "2024-03-01")).toBeNull();
+    },
+  );
+
   it("shifts ISO dates cleanly across month and leap-year boundaries", () => {
     expect(shiftIsoDate("2026-03-01", -1)).toBe("2026-02-28");
     expect(shiftIsoDate("2024-03-01", -1)).toBe("2024-02-29");

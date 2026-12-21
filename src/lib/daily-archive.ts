@@ -30,6 +30,11 @@ export function parseIsoDateUtc(isoDate: string): Date | null {
   return dt;
 }
 
+export function getArchiveLaunchDate(search: URLSearchParams, today: string): string | null {
+  const date = search.get("archive");
+  return date && date < today && parseIsoDateUtc(date) ? date : null;
+}
+
 export function shiftIsoDate(isoDate: string, deltaDays: number): string {
   const dt = parseIsoDateUtc(isoDate);
   if (!dt) return isoDate;

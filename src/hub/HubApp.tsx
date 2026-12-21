@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChromaLockApp } from "@/components/chroma/ChromaLockApp";
+import { generateDailyPuzzle, getLocalIsoDate } from "@/engine/generator";
+import { getArchiveLaunchDate } from "@/lib/daily-archive";
 import { createHubBridge, setHubAuthToken, type HubAuthSession, type HubBridge } from "@/lib/hub-bridge";
 import { HubNavigationProvider } from "./navigation";
 
 export function HubApp() {
   const [pathname, setPathname] = useState("/");
+  const [initialArchivePuzzle] = useState(() => {
+    const date = getArchiveLaunchDate(new URLSearchParams(window.location.search), getLocalIsoDate());
+    return date ? generateDailyPuzzle(date) : undefined;
+  });
   const [connection, setConnection] = useState<{ bridge: HubBridge; session: HubAuthSession | null }>();
   const backButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -64,6 +70,7 @@ export function HubApp() {
         <ChromaLockApp
           key={session ? `user:${session.user.id}` : "guest"}
           initialUser={session?.user ?? null}
+          initialArchivePuzzle={initialArchivePuzzle}
           hubBridge={bridge}
           accountOpen={showAccount}
         />

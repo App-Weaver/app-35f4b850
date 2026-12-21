@@ -99,6 +99,7 @@ interface InitialUser {
 
 interface ChromaLockAppProps {
   initialUser: InitialUser | null;
+  initialArchivePuzzle?: PuzzleSpec;
   hubBridge?: HubBridge;
   accountOpen?: boolean;
 }
@@ -110,8 +111,8 @@ function defaultToolForSpec(spec: PuzzleSpec): ToolType {
   return "blocker";
 }
 
-export function ChromaLockApp({ initialUser, hubBridge, accountOpen = false }: ChromaLockAppProps) {
-  const [spec, setSpec] = useState<PuzzleSpec>(() => TUTORIAL_STEPS[0].spec);
+export function ChromaLockApp({ initialUser, initialArchivePuzzle, hubBridge, accountOpen = false }: ChromaLockAppProps) {
+  const [spec, setSpec] = useState<PuzzleSpec>(() => initialArchivePuzzle ?? TUTORIAL_STEPS[0].spec);
   const [placements, setPlacements] = useState<PlacementMap>({});
   const [history, setHistory] = useState<PlacementMap[]>([]);
   const [activeTool, setActiveTool] = useState<ToolType>("blocker");
@@ -228,7 +229,9 @@ export function ChromaLockApp({ initialUser, hubBridge, accountOpen = false }: C
       progressRef.current = localProg;
       setProgress(localProg);
 
-      const saved = loadSavedBoard(storageScope);
+      const savedBoard = loadSavedBoard(storageScope);
+      const saved =
+        !initialArchivePuzzle || savedBoard?.puzzleId === initialArchivePuzzle.id ? savedBoard : null;
       const tutorialDone = loadTutorialCompleted(storageScope) || Boolean(localProg.tutorialCompleted);
       if (tutorialDone && !localProg.tutorialCompleted) {
         const withTutorial: PlayerProgress = { ...localProg, tutorialCompleted: true };
@@ -238,7 +241,9 @@ export function ChromaLockApp({ initialUser, hubBridge, accountOpen = false }: C
       }
       if (saved) {
         let restoredSpec: PuzzleSpec | null = null;
-        if (saved.mode === "tutorial" && saved.levelNumber) {
+        if (initialArchivePuzzle) {
+          restoredSpec = initialArchivePuzzle;
+        } else if (saved.mode === "tutorial" && saved.levelNumber) {
           restoredSpec = getTutorialStep(saved.levelNumber).spec;
         } else if (saved.mode === "campaign" && saved.levelNumber) {
           restoredSpec = getCampaignLevel(saved.levelNumber);
@@ -276,10 +281,10 @@ export function ChromaLockApp({ initialUser, hubBridge, accountOpen = false }: C
             setHasWonCurrent(true);
           }
         }
-      } else if (tutorialDone) {
-        const todaySpec = generateDailyPuzzle(getLocalIsoDate());
-        setSpec(todaySpec);
-        setActiveTool(defaultToolForSpec(todaySpec));
+      } else if (initialArchivePuzzle || tutorialDone) {
+        const dailySpec = initialArchivePuzzle ?? generateDailyPuzzle(getLocalIsoDate());
+        setSpec(dailySpec);
+        setActiveTool(defaultToolForSpec(dailySpec));
       }
       setHydrated(true);
       syncProgress();
@@ -290,7 +295,7 @@ export function ChromaLockApp({ initialUser, hubBridge, accountOpen = false }: C
       syncProgressRef.current = null;
       window.removeEventListener("online", syncProgress);
     };
-  }, [storageScope, userId]);
+  }, [initialArchivePuzzle, storageScope, userId]);
 
   useEffect(() => {
     if (!hydrated || !hubBridge?.isEmbedded) return;

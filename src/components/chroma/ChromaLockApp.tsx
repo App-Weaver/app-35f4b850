@@ -509,6 +509,12 @@ export function ChromaLockApp({ initialUser, initialDailyPuzzle, skipTutorial, h
     [loadPuzzle, storageScope],
   );
 
+  const canResumeDaily = (date: string) => {
+    const dailySpec = generateDailyPuzzle(date);
+    const saved = dailySpec.id === spec.id ? { placements } : loadSavedBoard(storageScope, dailySpec.id);
+    return Boolean(saved && !simulateBoard(dailySpec, saved.placements).isSolved);
+  };
+
   const handleSelectTutorial = useCallback(
     (stepNumber = 1) => {
       loadPuzzle(getTutorialStep(stepNumber).spec);
@@ -712,7 +718,7 @@ export function ChromaLockApp({ initialUser, initialDailyPuzzle, skipTutorial, h
 
   const handleReset = useCallback(() => {
     if (Object.keys(placements).length === 0) return;
-    if (hasWonCurrent) {
+    if (spec.mode === "daily" && hasWonCurrent) {
       loadPuzzle(spec);
       playEraseTick(muted);
       return;
@@ -1370,6 +1376,7 @@ export function ChromaLockApp({ initialUser, initialDailyPuzzle, skipTutorial, h
           activeDailyDate={activeDailyDate}
           progress={progress}
           dailyDate={dailyDate}
+          canResumeToday={Boolean(progress.dailyCompletions[dailyDate]) && canResumeDaily(dailyDate)}
           dailyFooter={
             !hubBridge?.isEmbedded && (
               <HubTransferCard

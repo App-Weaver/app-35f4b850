@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
-import { generateDailyPuzzle } from "../src/engine/generator";
+import { generateDailyPuzzle, generatePuzzle } from "../src/engine/generator";
 import { simulateBoard } from "../src/engine/simulator";
 import { getCellPlaceables } from "../src/engine/types";
 import type { SavedBoardState } from "../src/lib/storage";
@@ -191,14 +191,17 @@ test("Replay Today's Lock starts a timed attempt and records another win", async
   await page.getByTestId("modes-button").click();
   await page.getByTestId("play-today-daily").click();
 
-  const finish = async () => {
-    for (const [cell, entry] of solution) {
+  const placeSolution = async (entries = solution) => {
+    for (const [cell, entry] of entries) {
       const [row, col] = cell.split(",");
       for (const piece of getCellPlaceables(entry)) {
         await page.getByTestId(`tool-${piece}`).click();
         await page.getByTestId(`cell-${row}-${col}`).click();
       }
     }
+  };
+  const finish = async (entries = solution) => {
+    await placeSolution(entries);
     const win = page.getByRole("dialog", { name: "Puzzle Solved" });
     await expect(win).toBeVisible();
     await win.click({ position: { x: 5, y: 5 } });
@@ -212,14 +215,26 @@ test("Replay Today's Lock starts a timed attempt and records another win", async
   await page.getByTestId("reset-button").click();
   await finish();
   expect(await completionCount()).toBe(1);
-  const archive = await readSavedBoard(page);
   await page.getByTestId("modes-button").click();
   await page.getByRole("button", { name: "Replay Today's Lock" }).click();
   await expect.poll(() => readSavedBoard(page, today.id))
     .toMatchObject({ placements: {}, moves: 0, hintsUsed: 0 });
   await page.clock.runFor(2000);
   expect((await readSavedBoard(page, today.id))?.elapsedSeconds).toBeGreaterThan(0);
-  await finish();
+  await placeSolution(solution.slice(0, 1));
+  const savedReplay = await readSavedBoard(page, today.id);
+  await page.getByTestId("modes-button").click();
+  await page.getByTestId(`archive-date-${archiveDate}`).click();
+  await expect(page.getByTestId("mode-pill")).toContainText("Archive · Jun 13");
+  await page.getByTestId("modes-button").click();
+  const archive = await readSavedBoard(page);
+  await page.getByRole("button", { name: "Resume Today's Lock" }).click();
+  await expect(page.getByTestId("mode-pill")).toContainText("Daily Lock · Today");
+  expect(await readSavedBoard(page, today.id)).toMatchObject({
+    placements: savedReplay?.placements,
+    moves: savedReplay?.moves,
+  });
+  await finish(solution.slice(1));
   expect(await completionCount()).toBe(2);
   expect(await readSavedBoard(page)).toEqual(archive);
 
@@ -228,4 +243,37 @@ test("Replay Today's Lock starts a timed attempt and records another win", async
     .toMatchObject({ placements: {}, moves: 0, hintsUsed: 0 });
   await page.clock.runFor(2000);
   expect((await readSavedBoard(page, today.id))?.elapsedSeconds).toBeGreaterThan(0);
+});
+
+test("Reset after an Endless win does not count a repeat solution as another win", async ({ page }) => {
+  await openArchive(page);
+  await page.getByTestId("modes-button").click();
+  await page.getByTestId("mode-tab-endless").click();
+  await page.getByRole("button", { name: /Easy · 4×4/ }).click();
+  const seed = (await page.evaluate(() => localStorage.getItem("chroma_lock_endless_board_v1:easy")))!;
+  const solution = generatePuzzle({ difficulty: "easy", mode: "endless", seed }).solution!;
+  const solve = async () => {
+    for (const [cell, entry] of Object.entries(solution)) {
+      const [row, col] = cell.split(",");
+      for (const piece of getCellPlaceables(entry)) {
+        await page.getByTestId(`tool-${piece}`).click();
+        await page.getByTestId(`cell-${row}-${col}`).click();
+      }
+    }
+  };
+  const wins = () => page.evaluate(() => {
+    const progress = JSON.parse(localStorage.getItem("chroma_lock_progress_v1") ?? "{}");
+    return progress.endlessSolved?.easy;
+  });
+
+  await solve();
+  const win = page.getByRole("dialog", { name: "Puzzle Solved" });
+  await expect(win).toBeVisible();
+  await win.click({ position: { x: 5, y: 5 } });
+  expect(await wins()).toBe(1);
+  await page.getByTestId("reset-button").click();
+  await solve();
+  await page.clock.runFor(500);
+  await expect(win).toHaveCount(0);
+  expect(await wins()).toBe(1);
 });

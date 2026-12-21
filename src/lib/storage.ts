@@ -29,6 +29,7 @@ export interface SavedBoardState {
   moves: number;
   elapsedSeconds: number;
   hintsUsed: number;
+  recordedWin?: boolean;
 }
 
 export function loadLocalProgress(scope?: string): PlayerProgress {

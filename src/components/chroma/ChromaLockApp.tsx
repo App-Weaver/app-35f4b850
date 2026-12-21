@@ -115,6 +115,10 @@ function defaultToolForSpec(spec: PuzzleSpec): ToolType {
   return "blocker";
 }
 
+function isEndlessSpec(spec: PuzzleSpec): boolean {
+  return spec.mode === "endless" || (spec.mode === "master" && spec.levelNumber === undefined);
+}
+
 export function ChromaLockApp({ initialUser, initialDailyPuzzle, skipTutorial, hubBridge, accountOpen = false }: ChromaLockAppProps) {
   const [spec, setSpec] = useState<PuzzleSpec>(() =>
     (skipTutorial ? initialDailyPuzzle : undefined) ?? TUTORIAL_STEPS[0].spec,
@@ -286,9 +290,7 @@ export function ChromaLockApp({ initialUser, initialDailyPuzzle, skipTutorial, h
           setHintsUsed(saved.hintsUsed ?? 0);
           const sim = simulateBoard(restoredSpec, saved.placements ?? {});
           prevSatisfiedRef.current = sim.clueStatus.filter((c) => c.satisfied).length;
-          if (sim.isSolved) {
-            setHasWonCurrent(true);
-          }
+          setHasWonCurrent(Boolean(saved.recordedWin || sim.isSolved));
         }
       } else if (!startTutorial && (initialDailyPuzzle || tutorialDone)) {
         const dailySpec = initialDailyPuzzle ?? generateDailyPuzzle(getLocalIsoDate());
@@ -344,8 +346,9 @@ export function ChromaLockApp({ initialUser, initialDailyPuzzle, skipTutorial, h
       moves,
       elapsedSeconds,
       hintsUsed,
+      recordedWin: hasWonCurrent && (spec.mode === "daily" || isEndlessSpec(spec)) ? true : undefined,
     }, storageScope);
-  }, [spec, placements, moves, elapsedSeconds, hintsUsed, hydrated, storageScope]);
+  }, [spec, placements, moves, elapsedSeconds, hintsUsed, hasWonCurrent, hydrated, storageScope]);
 
   // Elapsed timer while actively playing
   useEffect(() => {
@@ -491,7 +494,7 @@ export function ChromaLockApp({ initialUser, initialDailyPuzzle, skipTutorial, h
     setHintsUsed(saved?.hintsUsed ?? 0);
     setShowWinModal(false);
     const sim = simulateBoard(nextSpec, nextPlacements);
-    setHasWonCurrent(sim.isSolved);
+    setHasWonCurrent(Boolean(saved?.recordedWin || sim.isSolved));
     prevSatisfiedRef.current = sim.clueStatus.filter((c) => c.satisfied).length;
   }, []);
 
@@ -511,8 +514,9 @@ export function ChromaLockApp({ initialUser, initialDailyPuzzle, skipTutorial, h
 
   const canResumeDaily = (date: string) => {
     const dailySpec = generateDailyPuzzle(date);
-    const saved = dailySpec.id === spec.id ? { placements } : loadSavedBoard(storageScope, dailySpec.id);
-    return Boolean(saved && !simulateBoard(dailySpec, saved.placements).isSolved);
+    if (dailySpec.id === spec.id) return !hasWonCurrent && !simulation.isSolved;
+    const saved = loadSavedBoard(storageScope, dailySpec.id);
+    return Boolean(saved && !saved.recordedWin && !simulateBoard(dailySpec, saved.placements).isSolved);
   };
 
   const handleSelectTutorial = useCallback(
@@ -556,7 +560,7 @@ export function ChromaLockApp({ initialUser, initialDailyPuzzle, skipTutorial, h
   const handleSelectEndless = useCallback(
     (difficulty: Difficulty) => {
       const saved = loadSavedEndlessBoard(difficulty, storageScope);
-      if (saved?.seed) {
+      if (saved?.seed && !saved.recordedWin) {
         const nextSpec = difficulty === "master"
           ? generateMasterPuzzle(saved.seed)
           : generatePuzzle({ difficulty, seed: saved.seed, mode: "endless" });
@@ -717,12 +721,17 @@ export function ChromaLockApp({ initialUser, initialDailyPuzzle, skipTutorial, h
   }, [history, muted]);
 
   const handleReset = useCallback(() => {
-    if (Object.keys(placements).length === 0) return;
-    if (spec.mode === "daily" && hasWonCurrent) {
+    if (isEndlessSpec(spec) && hasWonCurrent) {
+      handleSelectEndless(spec.difficulty);
+      playEraseTick(muted);
+      return;
+    }
+    if (isEndlessSpec(spec) || (spec.mode === "daily" && hasWonCurrent)) {
       loadPuzzle(spec);
       playEraseTick(muted);
       return;
     }
+    if (Object.keys(placements).length === 0) return;
     setHistory((h) => [...h.slice(-39), placements]);
     setPlacements({});
     setActiveHint(null);
@@ -731,7 +740,7 @@ export function ChromaLockApp({ initialUser, initialDailyPuzzle, skipTutorial, h
     setSelectedClue(null);
     setFocusedProjectorId(null);
     playEraseTick(muted);
-  }, [placements, hasWonCurrent, loadPuzzle, spec, muted]);
+  }, [placements, hasWonCurrent, handleSelectEndless, loadPuzzle, spec, muted]);
 
   const handleSmartHint = useCallback(() => {
     if (simulation.isSolved) return;
@@ -1347,7 +1356,7 @@ export function ChromaLockApp({ initialUser, initialDailyPuzzle, skipTutorial, h
               type="button"
               data-testid="reset-button"
               onClick={handleReset}
-              disabled={Object.keys(placements).length === 0}
+              disabled={Object.keys(placements).length === 0 && (!isEndlessSpec(spec) || (!hasWonCurrent && !moves && !hintsUsed))}
               className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/75 text-xs font-semibold text-slate-200 transition hover:border-slate-600 active:scale-95 disabled:opacity-40"
             >
               <RotateCcw className="h-3.5 w-3.5" />

@@ -215,6 +215,23 @@ test("Replay Today's Lock starts a timed attempt and records another win", async
   await page.getByTestId("reset-button").click();
   await finish();
   expect(await completionCount()).toBe(1);
+  await page.getByTestId("undo-button").click();
+  await expect.poll(() => readSavedBoard(page, today.id)).toMatchObject({ recordedWin: true });
+  await page.getByTestId("modes-button").click();
+  await page.getByTestId(`archive-date-${archiveDate}`).click();
+  await expect(page.getByTestId("mode-pill")).toContainText("Archive · Jun 13");
+  await page.goto(new URL("?hub=1", archiveUrl).href);
+  await expect(page.getByTestId("mode-pill")).toContainText("Daily Lock · Today");
+  const [lastCell, lastEntry] = solution.at(-1)!;
+  const lastPiece = getCellPlaceables(lastEntry).at(-1)!;
+  const [lastRow, lastCol] = lastCell.split(",");
+  await expect(page.getByTestId(`cell-${lastRow}-${lastCol}`)).not.toHaveAttribute("data-piece", lastPiece);
+  await page.getByTestId(`tool-${lastPiece}`).click();
+  await page.getByTestId(`cell-${lastRow}-${lastCol}`).click();
+  await page.clock.runFor(500);
+  await expect(page.getByRole("dialog", { name: "Puzzle Solved" })).toHaveCount(0);
+  expect(await completionCount()).toBe(1);
+  await page.getByTestId("undo-button").click();
   await page.getByTestId("modes-button").click();
   await page.getByRole("button", { name: "Replay Today's Lock" }).click();
   await expect.poll(() => readSavedBoard(page, today.id))
@@ -245,14 +262,16 @@ test("Replay Today's Lock starts a timed attempt and records another win", async
   expect((await readSavedBoard(page, today.id))?.elapsedSeconds).toBeGreaterThan(0);
 });
 
-test("Reset after an Endless win does not count a repeat solution as another win", async ({ page }) => {
+test("Endless skips recorded wins and Reset starts a fresh board without carrying stats", async ({ page }) => {
   await openArchive(page);
-  await page.getByTestId("modes-button").click();
-  await page.getByTestId("mode-tab-endless").click();
-  await page.getByRole("button", { name: /Easy · 4×4/ }).click();
-  const seed = (await page.evaluate(() => localStorage.getItem("chroma_lock_endless_board_v1:easy")))!;
-  const solution = generatePuzzle({ difficulty: "easy", mode: "endless", seed }).solution!;
-  const solve = async () => {
+  const selectEndless = async () => {
+    await page.getByTestId("modes-button").click();
+    await page.getByTestId("mode-tab-endless").click();
+    await page.getByRole("button", { name: /Easy · 4×4/ }).click();
+  };
+  const readSeed = () => page.evaluate(() => localStorage.getItem("chroma_lock_endless_board_v1:easy"));
+  const solve = async (seed: string) => {
+    const solution = generatePuzzle({ difficulty: "easy", mode: "endless", seed }).solution!;
     for (const [cell, entry] of Object.entries(solution)) {
       const [row, col] = cell.split(",");
       for (const piece of getCellPlaceables(entry)) {
@@ -266,14 +285,33 @@ test("Reset after an Endless win does not count a repeat solution as another win
     return progress.endlessSolved?.easy;
   });
 
-  await solve();
+  await selectEndless();
+  const firstSeed = (await readSeed())!;
+  await solve(firstSeed);
   const win = page.getByRole("dialog", { name: "Puzzle Solved" });
   await expect(win).toBeVisible();
   await win.click({ position: { x: 5, y: 5 } });
   expect(await wins()).toBe(1);
+  await page.getByTestId("undo-button").click();
+  await expect.poll(() => readSavedBoard(page, firstSeed)).toMatchObject({ recordedWin: true });
+  await page.goto(archiveUrl.href);
+  await selectEndless();
+  const secondSeed = (await readSeed())!;
+  expect(secondSeed).not.toBe(firstSeed);
+  await page.getByTestId("hint-button").click();
+  await page.clock.runFor(2000);
+  await solve(secondSeed);
+  await expect(win).toBeVisible();
+  await win.click({ position: { x: 5, y: 5 } });
+  expect(await wins()).toBe(2);
   await page.getByTestId("reset-button").click();
-  await solve();
-  await page.clock.runFor(500);
-  await expect(win).toHaveCount(0);
-  expect(await wins()).toBe(1);
+  const resetSeed = (await readSeed())!;
+  expect(resetSeed).not.toBe(secondSeed);
+  await expect.poll(() => readSavedBoard(page, resetSeed)).toMatchObject({
+    placements: {}, moves: 0, elapsedSeconds: 0, hintsUsed: 0,
+  });
+  await page.goto(archiveUrl.href);
+  await selectEndless();
+  expect(await readSeed()).toBe(resetSeed);
+  expect(await wins()).toBe(2);
 });

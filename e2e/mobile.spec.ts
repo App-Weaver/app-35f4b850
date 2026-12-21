@@ -15,7 +15,7 @@ test("refreshes the daily date on visibility and opens today's lock even with a 
   await page.getByRole("button", { name: "Play Daily Lock" }).click();
   await expect(page.getByTestId("mode-pill")).toContainText("Daily Lock");
   await expect.poll(() => page.evaluate(() => {
-    const raw = localStorage.getItem("chroma_lock_active_board_v1");
+    const raw = localStorage.getItem("chroma_lock_board_v1:chroma-daily-2026-06-14");
     return raw ? JSON.parse(raw).seed : null;
   })).toBe("chroma-daily-2026-06-14");
 
@@ -25,7 +25,7 @@ test("refreshes the daily date on visibility and opens today's lock even with a 
   await page.getByTestId("archive-date-2026-06-13").click();
   await expect(page.getByTestId("mode-pill")).toContainText("Archive · Jun 13");
   await expect.poll(() => page.evaluate(() => {
-    const raw = localStorage.getItem("chroma_lock_active_board_v1");
+    const raw = localStorage.getItem("chroma_lock_board_v1:chroma-daily-2026-06-13");
     return raw ? JSON.parse(raw).seed : null;
   })).toBe("chroma-daily-2026-06-13");
 });

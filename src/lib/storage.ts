@@ -4,6 +4,8 @@ import { type PlayerProgress, createEmptyProgress } from "@/lib/progress";
 const PROGRESS_KEY = "chroma_lock_progress_v1";
 const SETTINGS_KEY = "chroma_lock_settings_v1";
 const SESSION_KEY = "chroma_lock_active_board_v1";
+const BOARD_KEY = "chroma_lock_board_v1";
+const LAST_BOARD_KEY = "chroma_lock_last_board_v1";
 const TUTORIAL_KEY = "chroma_lock_tutorial_done_v1";
 
 function scopedKey(key: string, scope?: string): string {
@@ -91,27 +93,52 @@ export function saveUserSettings(settings: UserSettings): void {
   }
 }
 
-export function loadSavedBoard(scope?: string): SavedBoardState | null {
-  if (typeof window === "undefined") return null;
+function boardKey(puzzleId: string, scope?: string): string {
+  return `${scopedKey(BOARD_KEY, scope)}:${encodeURIComponent(puzzleId)}`;
+}
+
+function parseSavedBoard(raw: string | null): SavedBoardState | null {
   try {
-    const raw = window.localStorage.getItem(scopedKey(SESSION_KEY, scope));
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as SavedBoardState;
-    if (!parsed?.puzzleId || !parsed?.mode) return null;
-    return parsed;
+    const parsed = raw ? JSON.parse(raw) as SavedBoardState : null;
+    return parsed?.puzzleId && parsed.mode ? parsed : null;
   } catch {
     return null;
   }
 }
 
-export function saveActiveBoard(
-  state: SavedBoardState,
-  scope?: string,
-  { waitForMove = false } = {},
-): void {
-  if (typeof window === "undefined" || (waitForMove && state.moves === 0)) return;
+export function loadSavedBoard(scope?: string, puzzleId?: string): SavedBoardState | null {
+  if (typeof window === "undefined") return null;
   try {
-    window.localStorage.setItem(scopedKey(SESSION_KEY, scope), JSON.stringify(state));
+    const storage = window.localStorage;
+    const legacyKey = scopedKey(SESSION_KEY, scope);
+    const lastKey = scopedKey(LAST_BOARD_KEY, scope);
+    const legacy = parseSavedBoard(storage.getItem(legacyKey));
+    const last = storage.getItem(lastKey);
+    const target = puzzleId ?? last ?? legacy?.puzzleId;
+    const saved = target ? parseSavedBoard(storage.getItem(boardKey(target, scope))) : null;
+
+    if (legacy) {
+      try {
+        const key = boardKey(legacy.puzzleId, scope);
+        if (storage.getItem(key) === null) storage.setItem(key, JSON.stringify(legacy));
+        if (last === null) storage.setItem(lastKey, legacy.puzzleId);
+        storage.removeItem(legacyKey);
+      } catch {
+        // Leave the legacy board available if migration cannot write it.
+      }
+    }
+
+    return saved ?? (legacy?.puzzleId === target ? legacy : null);
+  } catch {
+    return null;
+  }
+}
+
+export function saveActiveBoard(state: SavedBoardState, scope?: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(boardKey(state.puzzleId, scope), JSON.stringify(state));
+    window.localStorage.setItem(scopedKey(LAST_BOARD_KEY, scope), state.puzzleId);
   } catch {
     // Ignore
   }

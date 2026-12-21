@@ -25,24 +25,29 @@ beforeEach(() => {
     localStorage: {
       getItem: (key: string) => values.get(key) ?? null,
       setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key),
     },
   });
 });
 
 afterEach(() => vi.unstubAllGlobals());
 
-it("keeps the existing board until the player makes an archive move", () => {
-  saveActiveBoard(currentBoard, scope);
-  saveActiveBoard(archiveBoard, scope, { waitForMove: true });
-  saveActiveBoard({ ...archiveBoard, elapsedSeconds: 1 }, scope, { waitForMove: true });
-  expect(loadSavedBoard(scope)).toEqual(currentBoard);
+it("migrates a legacy board even when launching a different puzzle", () => {
+  const legacyKey = `chroma_lock_active_board_v1:${scope}`;
+  window.localStorage.setItem(legacyKey, JSON.stringify(currentBoard));
+  expect(loadSavedBoard(scope, archiveBoard.puzzleId)).toBeNull();
+  expect(window.localStorage.getItem(legacyKey)).toBeNull();
+  expect(loadSavedBoard(scope, currentBoard.puzzleId)).toEqual(currentBoard);
+  expect(loadSavedBoard()).toBeNull();
 
   const playedArchiveBoard = { ...archiveBoard, placements: currentBoard.placements, moves: 1 };
-  saveActiveBoard(playedArchiveBoard, scope, { waitForMove: true });
+  saveActiveBoard(playedArchiveBoard, scope);
   expect(loadSavedBoard(scope)).toEqual(playedArchiveBoard);
+  expect(loadSavedBoard(scope, archiveBoard.puzzleId)).toEqual(playedArchiveBoard);
+  expect(loadSavedBoard(scope, currentBoard.puzzleId)).toEqual(currentBoard);
 });
 
-it("still saves zero-move boards on normal launches", () => {
+it("saves zero-move boards", () => {
   saveActiveBoard(archiveBoard, scope);
   expect(loadSavedBoard(scope)).toEqual(archiveBoard);
 });

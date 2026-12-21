@@ -335,8 +335,8 @@ export function ChromaLockApp({ initialUser, initialArchivePuzzle, hubBridge, ac
       moves,
       elapsedSeconds,
       hintsUsed,
-    }, storageScope);
-  }, [spec, placements, moves, elapsedSeconds, hintsUsed, hydrated, storageScope]);
+    }, storageScope, { waitForMove: Boolean(initialArchivePuzzle) });
+  }, [spec, placements, moves, elapsedSeconds, hintsUsed, hydrated, initialArchivePuzzle, storageScope]);
 
   // Elapsed timer while actively playing
   useEffect(() => {

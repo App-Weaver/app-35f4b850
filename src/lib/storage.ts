@@ -104,8 +104,12 @@ export function loadSavedBoard(scope?: string): SavedBoardState | null {
   }
 }
 
-export function saveActiveBoard(state: SavedBoardState, scope?: string): void {
-  if (typeof window === "undefined") return;
+export function saveActiveBoard(
+  state: SavedBoardState,
+  scope?: string,
+  { waitForMove = false } = {},
+): void {
+  if (typeof window === "undefined" || (waitForMove && state.moves === 0)) return;
   try {
     window.localStorage.setItem(scopedKey(SESSION_KEY, scope), JSON.stringify(state));
   } catch {

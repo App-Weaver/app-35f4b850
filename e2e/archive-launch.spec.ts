@@ -80,16 +80,60 @@ test("saves the first Smart Hint before the first counted move", async ({ page }
     .toMatchObject({ puzzleId: archiveId, moves: 0, hintsUsed: 1 });
 });
 
-test("saves a fresh board when the player reselects the launch date", async ({ page }) => {
+test("restores a reselected archive date and keeps an explicit board reset", async ({ page }) => {
   await openArchive(page, { ...previousBoard, puzzleId: archiveId, seed: archiveId });
   await page.getByTestId("modes-button").click();
   await page.getByTestId(`archive-date-${archiveDate}`).click();
   await expect.poll(() => readSavedBoard(page))
-    .toMatchObject({ puzzleId: archiveId, placements: {}, moves: 0, hintsUsed: 0 });
-  expect((await readSavedBoard(page))?.placements).toEqual({});
+    .toMatchObject({ puzzleId: archiveId, placements: previousBoard.placements, moves: 1 });
+  await page.getByTestId("reset-button").click();
+  await expect.poll(async () => (await readSavedBoard(page))?.placements).toEqual({});
   await page.reload();
   await expect(page.getByTestId("mode-pill")).toContainText("Archive · Jun 13");
-  expect((await readSavedBoard(page))?.moves).toBe(0);
+  expect((await readSavedBoard(page))?.placements).toEqual({});
+});
+
+test("Play Daily Lock from the archive restores Today's saved board", async ({ page }) => {
+  await openArchive(page);
+  await page.getByTestId("modes-button").click();
+  await page.getByTestId("play-today-daily").click();
+  await expect(page.getByTestId("mode-pill")).toContainText("Daily Lock · Today");
+  await expect(page.getByTestId("cell-0-0")).toHaveAttribute("data-piece", "safe");
+  expect((await readSavedBoard(page, previousBoard.puzzleId))?.moves).toBe(1);
+});
+
+test("a fresh archive launch skips onboarding but a fresh Today launch does not", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-06-14T12:00:00"));
+  await page.goto(archiveUrl.href);
+  await expect(page.getByTestId("mode-pill")).toContainText("Archive · Jun 13");
+  await expect(page.getByTestId("tutorial-banner")).toHaveCount(0);
+
+  await page.goto(new URL("?hub=1", archiveUrl).href);
+  await expect(page.getByTestId("tutorial-banner")).toBeVisible();
+  await page.getByTestId("tutorial-skip").click();
+  await expect(page.getByTestId("mode-pill")).toContainText("Daily Lock · Today");
+});
+
+test("resumes an unfinished Endless board after reopening Today", async ({ page }) => {
+  await openArchive(page);
+  const selectEndless = async () => {
+    await page.getByTestId("modes-button").click();
+    await page.getByTestId("mode-tab-endless").click();
+    await page.getByRole("button", { name: /Easy · 4×4/ }).click();
+  };
+  await selectEndless();
+  const tile = page.locator('[data-testid^="cell-"]').first();
+  await tile.dispatchEvent("contextmenu");
+  await expect(tile).toHaveAttribute("data-piece", "safe");
+  const tileId = (await tile.getAttribute("data-testid"))!;
+  const endlessId = await page.evaluate(() => localStorage.getItem("chroma_lock_endless_board_v1:easy"));
+  expect(endlessId).toBeTruthy();
+
+  await page.goto(new URL("?hub=1", archiveUrl).href);
+  await expect(page.getByTestId("mode-pill")).toContainText("Daily Lock · Today");
+  await selectEndless();
+  await expect(page.getByTestId(tileId)).toHaveAttribute("data-piece", "safe");
+  expect(await page.evaluate(() => localStorage.getItem("chroma_lock_endless_board_v1:easy"))).toBe(endlessId);
 });
 
 test("saves Today's Lock when chosen from the archive win screen before any move", async ({ page }) => {

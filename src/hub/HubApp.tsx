@@ -7,10 +7,10 @@ import { HubNavigationProvider } from "./navigation";
 
 export function HubApp() {
   const [pathname, setPathname] = useState("/");
-  const [initialDailyPuzzle] = useState(() => {
+  const [dailyLaunch] = useState(() => {
     const today = getLocalIsoDate();
     const date = getArchiveLaunchDate(new URLSearchParams(window.location.search), today);
-    return generateDailyPuzzle(date ?? today);
+    return { puzzle: generateDailyPuzzle(date ?? today), skipTutorial: date !== null };
   });
   const [connection, setConnection] = useState<{ bridge: HubBridge; session: HubAuthSession | null }>();
   const backButtonRef = useRef<HTMLButtonElement>(null);
@@ -71,7 +71,8 @@ export function HubApp() {
         <ChromaLockApp
           key={session ? `user:${session.user.id}` : "guest"}
           initialUser={session?.user ?? null}
-          initialDailyPuzzle={initialDailyPuzzle}
+          initialDailyPuzzle={dailyLaunch.puzzle}
+          skipTutorial={dailyLaunch.skipTutorial}
           hubBridge={bridge}
           accountOpen={showAccount}
         />

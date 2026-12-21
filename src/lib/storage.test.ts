@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { loadSavedBoard, saveActiveBoard, type SavedBoardState } from "./storage";
+import { loadSavedBoard, loadSavedEndlessBoard, saveActiveBoard, type SavedBoardState } from "./storage";
 
 const scope = "hub:guest";
 const currentBoard: SavedBoardState = {
@@ -50,4 +50,16 @@ it("migrates a legacy board even when launching a different puzzle", () => {
 it("saves zero-move boards", () => {
   saveActiveBoard(archiveBoard, scope);
   expect(loadSavedBoard(scope)).toEqual(archiveBoard);
+});
+
+it("keeps the migrated Endless save available for its difficulty after a daily save", () => {
+  const endless: SavedBoardState = {
+    ...currentBoard, puzzleId: "chroma-endless", seed: "chroma-endless", mode: "endless",
+  };
+  window.localStorage.setItem(`chroma_lock_active_board_v1:${scope}`, JSON.stringify(endless));
+  expect(loadSavedBoard(scope, currentBoard.puzzleId)).toBeNull();
+  saveActiveBoard(currentBoard, scope);
+  expect(loadSavedEndlessBoard("medium", scope)).toEqual(endless);
+  expect(loadSavedEndlessBoard("hard", scope)).toBeNull();
+  expect(loadSavedEndlessBoard("medium")).toBeNull();
 });

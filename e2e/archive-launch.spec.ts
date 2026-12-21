@@ -149,6 +149,10 @@ test("resumes an unfinished Endless board after reopening Today", async ({ page 
   const tileId = (await tile.getAttribute("data-testid"))!;
   const endlessId = await page.evaluate(() => localStorage.getItem("chroma_lock_endless_board_v1:easy"));
   expect(endlessId).toBeTruthy();
+  await page.getByTestId("reset-button").click();
+  await expect.poll(async () => (await readSavedBoard(page, endlessId!))?.placements).toEqual({});
+  await page.getByTestId("undo-button").click();
+  await expect(tile).toHaveAttribute("data-piece", "safe");
 
   await page.goto(new URL("?hub=1", archiveUrl).href);
   await expect(page.getByTestId("mode-pill")).toContainText("Daily Lock · Today");
@@ -260,6 +264,21 @@ test("Replay Today's Lock starts a timed attempt and records another win", async
     .toMatchObject({ placements: {}, moves: 0, hintsUsed: 0 });
   await page.clock.runFor(2000);
   expect((await readSavedBoard(page, today.id))?.elapsedSeconds).toBeGreaterThan(0);
+});
+
+test("a cleared archive board with a recorded win keeps time and allows a fresh attempt", async ({ page }) => {
+  await openArchive(page, {
+    ...previousBoard, puzzleId: archiveId, seed: archiveId, placements: {}, recordedWin: true,
+  });
+  await page.getByTestId("modes-button").click();
+  await page.getByTestId(`archive-date-${archiveDate}`).click();
+  await page.clock.runFor(2000);
+  expect((await readSavedBoard(page))?.elapsedSeconds).toBeGreaterThan(previousBoard.elapsedSeconds);
+  await page.getByTestId("reset-button").click();
+  await expect.poll(() => readSavedBoard(page)).toMatchObject({
+    placements: {}, moves: 0, elapsedSeconds: 0, hintsUsed: 0,
+  });
+  expect((await readSavedBoard(page))?.recordedWin).toBeUndefined();
 });
 
 test("Endless skips recorded wins and Reset starts a fresh board without carrying stats", async ({ page }) => {

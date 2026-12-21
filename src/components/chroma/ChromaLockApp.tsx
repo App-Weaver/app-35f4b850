@@ -351,13 +351,14 @@ export function ChromaLockApp({ initialUser, initialDailyPuzzle, skipTutorial, h
   }, [spec, placements, moves, elapsedSeconds, hintsUsed, hasWonCurrent, hydrated, storageScope]);
 
   // Elapsed timer while actively playing
+  const timerWon = spec.mode === "daily" || isEndlessSpec(spec) ? simulation.isSolved : hasWonCurrent;
   useEffect(() => {
-    if (!hydrated || hasWonCurrent || showGuide || showModes || hubPaused || accountOpen) return;
+    if (!hydrated || timerWon || showGuide || showModes || hubPaused || accountOpen) return;
     const id = setInterval(() => {
       setElapsedSeconds((s) => s + 1);
     }, 1000);
     return () => clearInterval(id);
-  }, [hydrated, hasWonCurrent, showGuide, showModes, hubPaused, accountOpen]);
+  }, [hydrated, timerWon, showGuide, showModes, hubPaused, accountOpen]);
 
   // Handle clue-lock audio feedback and win transition directly on board mutation
   const evaluateBoardOutcome = useCallback(
@@ -726,7 +727,7 @@ export function ChromaLockApp({ initialUser, initialDailyPuzzle, skipTutorial, h
       playEraseTick(muted);
       return;
     }
-    if (isEndlessSpec(spec) || (spec.mode === "daily" && hasWonCurrent)) {
+    if (spec.mode === "daily" && hasWonCurrent) {
       loadPuzzle(spec);
       playEraseTick(muted);
       return;
@@ -1356,7 +1357,7 @@ export function ChromaLockApp({ initialUser, initialDailyPuzzle, skipTutorial, h
               type="button"
               data-testid="reset-button"
               onClick={handleReset}
-              disabled={Object.keys(placements).length === 0 && (!isEndlessSpec(spec) || (!hasWonCurrent && !moves && !hintsUsed))}
+              disabled={Object.keys(placements).length === 0 && !(hasWonCurrent && (spec.mode === "daily" || isEndlessSpec(spec)))}
               className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/75 text-xs font-semibold text-slate-200 transition hover:border-slate-600 active:scale-95 disabled:opacity-40"
             >
               <RotateCcw className="h-3.5 w-3.5" />

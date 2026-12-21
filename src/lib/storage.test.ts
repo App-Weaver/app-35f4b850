@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { loadSavedBoard, loadSavedEndlessBoard, saveActiveBoard, type SavedBoardState } from "./storage";
+import { loadSavedBoard, loadSavedEndlessBoard, loadSavedTutorialBoard, saveActiveBoard, type SavedBoardState } from "./storage";
 
 const scope = "hub:guest";
 const currentBoard: SavedBoardState = {
@@ -62,4 +62,21 @@ it("keeps the migrated Endless save available for its difficulty after a daily s
   expect(loadSavedEndlessBoard("medium", scope)).toEqual(endless);
   expect(loadSavedEndlessBoard("hard", scope)).toBeNull();
   expect(loadSavedEndlessBoard("medium")).toBeNull();
+});
+
+it.each(["single-slot", "last-board"])("keeps the %s tutorial save when switching to the archive", (format) => {
+  const tutorial: SavedBoardState = {
+    ...currentBoard, puzzleId: "tutorial-step-2", mode: "tutorial", levelNumber: 2,
+  };
+  if (format === "single-slot") {
+    window.localStorage.setItem(`chroma_lock_active_board_v1:${scope}`, JSON.stringify(tutorial));
+  } else {
+    window.localStorage.setItem(`chroma_lock_last_board_v1:${scope}`, tutorial.puzzleId);
+    window.localStorage.setItem(`chroma_lock_board_v1:${scope}:${tutorial.puzzleId}`, JSON.stringify(tutorial));
+  }
+  expect(loadSavedBoard(scope, archiveBoard.puzzleId)).toBeNull();
+  saveActiveBoard(archiveBoard, scope);
+  expect(loadSavedBoard(scope)).toEqual(archiveBoard);
+  expect(loadSavedTutorialBoard(scope)).toEqual(tutorial);
+  expect(loadSavedTutorialBoard()).toBeNull();
 });

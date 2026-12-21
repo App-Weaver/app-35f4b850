@@ -299,7 +299,7 @@ export function ModeSelectorModal({
   onSelectCampaign: (levelNumber: number) => void;
   onSelectMaster: (levelNumber: number) => void;
   onSelectMasterEndless: () => void;
-  onSelectDaily: (date?: string) => void;
+  onSelectDaily: (date?: string, replayDate?: string) => void;
   onSelectEndless: (difficulty: Difficulty) => void;
   onClose: () => void;
 }) {
@@ -524,7 +524,7 @@ export function ModeSelectorModal({
                 type="button"
                 data-testid="play-today-daily"
                 onClick={() => {
-                  onSelectDaily();
+                  onSelectDaily(undefined, dailyDone ? dailyDate : undefined);
                   onClose();
                 }}
                 className="w-full min-h-[44px] rounded-xl bg-cyan-400 font-bold text-slate-950 transition hover:bg-cyan-300 active:scale-[0.98]"

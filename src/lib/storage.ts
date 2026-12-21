@@ -7,6 +7,7 @@ const SESSION_KEY = "chroma_lock_active_board_v1";
 const BOARD_KEY = "chroma_lock_board_v1";
 const LAST_BOARD_KEY = "chroma_lock_last_board_v1";
 const ENDLESS_BOARD_KEY = "chroma_lock_endless_board_v1";
+const TUTORIAL_BOARD_KEY = "chroma_lock_tutorial_board_v1";
 const TUTORIAL_KEY = "chroma_lock_tutorial_done_v1";
 
 function scopedKey(key: string, scope?: string): string {
@@ -121,16 +122,25 @@ export function loadSavedBoard(scope?: string, puzzleId?: string): SavedBoardSta
     const storage = window.localStorage;
     const legacyKey = scopedKey(SESSION_KEY, scope);
     const lastKey = scopedKey(LAST_BOARD_KEY, scope);
+    const tutorialKey = scopedKey(TUTORIAL_BOARD_KEY, scope);
     const legacy = parseSavedBoard(storage.getItem(legacyKey));
     const last = storage.getItem(lastKey);
     const target = puzzleId ?? last ?? legacy?.puzzleId;
     const saved = target ? parseSavedBoard(storage.getItem(boardKey(target, scope))) : null;
+
+    if (last && storage.getItem(tutorialKey) === null) {
+      const lastBoard = target === last ? saved : parseSavedBoard(storage.getItem(boardKey(last, scope)));
+      if (lastBoard?.mode === "tutorial") storage.setItem(tutorialKey, last);
+    }
 
     if (legacy) {
       try {
         const key = boardKey(legacy.puzzleId, scope);
         if (storage.getItem(key) === null) storage.setItem(key, JSON.stringify(legacy));
         if (last === null) storage.setItem(lastKey, legacy.puzzleId);
+        if (legacy.mode === "tutorial" && storage.getItem(tutorialKey) === null) {
+          storage.setItem(tutorialKey, legacy.puzzleId);
+        }
         if (isEndlessBoard(legacy)) {
           const endlessKey = endlessBoardKey(legacy.difficulty, scope);
           if (storage.getItem(endlessKey) === null) storage.setItem(endlessKey, legacy.puzzleId);
@@ -157,11 +167,25 @@ export function loadSavedEndlessBoard(difficulty: Difficulty, scope?: string): S
   }
 }
 
+export function loadSavedTutorialBoard(scope?: string): SavedBoardState | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const last = loadSavedBoard(scope);
+    const id = window.localStorage.getItem(scopedKey(TUTORIAL_BOARD_KEY, scope));
+    return id ? loadSavedBoard(scope, id) : last?.mode === "tutorial" ? last : null;
+  } catch {
+    return null;
+  }
+}
+
 export function saveActiveBoard(state: SavedBoardState, scope?: string): void {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(boardKey(state.puzzleId, scope), JSON.stringify(state));
     window.localStorage.setItem(scopedKey(LAST_BOARD_KEY, scope), state.puzzleId);
+    if (state.mode === "tutorial") {
+      window.localStorage.setItem(scopedKey(TUTORIAL_BOARD_KEY, scope), state.puzzleId);
+    }
     if (isEndlessBoard(state)) {
       window.localStorage.setItem(endlessBoardKey(state.difficulty, scope), state.puzzleId);
     }

@@ -114,6 +114,27 @@ test("a fresh archive launch skips onboarding but a fresh Today launch does not"
   await expect(page.getByTestId("mode-pill")).toContainText("Daily Lock · Today");
 });
 
+test("resumes the same tutorial step and board after visiting Back Issues", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-06-14T12:00:00"));
+  const todayUrl = new URL("?hub=1", archiveUrl);
+  await page.goto(todayUrl.href);
+  await page.getByTestId("cell-1-0").click();
+  await page.getByTestId("tutorial-next").click();
+  await expect(page.getByTestId("mode-pill")).toContainText("Tutorial 2/3");
+  await page.getByTestId("cell-2-2").click();
+  await expect(page.getByTestId("tutorial-next")).toBeVisible();
+
+  await page.goto(archiveUrl.href);
+  await expect(page.getByTestId("mode-pill")).toContainText("Archive · Jun 13");
+  await page.locator('[data-testid^="cell-"]').first().click();
+  await expect.poll(() => readSavedBoard(page)).toMatchObject({ moves: 1 });
+
+  await page.goto(todayUrl.href);
+  await expect(page.getByTestId("mode-pill")).toContainText("Tutorial 2/3");
+  await expect(page.getByTestId("cell-2-2")).toHaveAttribute("data-piece", "blocker");
+  await expect(page.getByTestId("tutorial-next")).toBeVisible();
+});
+
 test("resumes an unfinished Endless board after reopening Today", async ({ page }) => {
   await openArchive(page);
   const selectEndless = async () => {
@@ -161,4 +182,50 @@ test("saves Today's Lock when chosen from the archive win screen before any move
 
   await page.goto(new URL("?hub=1", archiveUrl).href);
   await expect(page.getByTestId("mode-pill")).toContainText("Daily Lock · Today");
+});
+
+test("Replay Today's Lock starts a timed attempt and records another win", async ({ page }) => {
+  await openArchive(page);
+  const today = generateDailyPuzzle("2026-06-14");
+  const solution = Object.entries(today.solution!);
+  await page.getByTestId("modes-button").click();
+  await page.getByTestId("play-today-daily").click();
+
+  const finish = async () => {
+    for (const [cell, entry] of solution) {
+      const [row, col] = cell.split(",");
+      for (const piece of getCellPlaceables(entry)) {
+        await page.getByTestId(`tool-${piece}`).click();
+        await page.getByTestId(`cell-${row}-${col}`).click();
+      }
+    }
+    const win = page.getByRole("dialog", { name: "Puzzle Solved" });
+    await expect(win).toBeVisible();
+    await win.click({ position: { x: 5, y: 5 } });
+  };
+  const completionCount = () => page.evaluate((id) => {
+    const progress = JSON.parse(localStorage.getItem("chroma_lock_progress_v1") ?? "{}");
+    return progress.completions?.filter((record: { puzzleId: string }) => record.puzzleId === id).length;
+  }, today.id);
+
+  // Clear the fixture's safe mark before solving.
+  await page.getByTestId("reset-button").click();
+  await finish();
+  expect(await completionCount()).toBe(1);
+  const archive = await readSavedBoard(page);
+  await page.getByTestId("modes-button").click();
+  await page.getByRole("button", { name: "Replay Today's Lock" }).click();
+  await expect.poll(() => readSavedBoard(page, today.id))
+    .toMatchObject({ placements: {}, moves: 0, hintsUsed: 0 });
+  await page.clock.runFor(2000);
+  expect((await readSavedBoard(page, today.id))?.elapsedSeconds).toBeGreaterThan(0);
+  await finish();
+  expect(await completionCount()).toBe(2);
+  expect(await readSavedBoard(page)).toEqual(archive);
+
+  await page.getByTestId("reset-button").click();
+  await expect.poll(() => readSavedBoard(page, today.id))
+    .toMatchObject({ placements: {}, moves: 0, hintsUsed: 0 });
+  await page.clock.runFor(2000);
+  expect((await readSavedBoard(page, today.id))?.elapsedSeconds).toBeGreaterThan(0);
 });

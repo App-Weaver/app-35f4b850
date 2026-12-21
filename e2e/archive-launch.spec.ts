@@ -144,13 +144,20 @@ test("resumes an unfinished Endless board after reopening Today", async ({ page 
   };
   await selectEndless();
   const tile = page.locator('[data-testid^="cell-"]').first();
+  await tile.click();
+  await page.getByTestId("hint-button").click();
   await tile.dispatchEvent("contextmenu");
   await expect(tile).toHaveAttribute("data-piece", "safe");
   const tileId = (await tile.getAttribute("data-testid"))!;
   const endlessId = await page.evaluate(() => localStorage.getItem("chroma_lock_endless_board_v1:easy"));
   expect(endlessId).toBeTruthy();
+  await page.clock.runFor(2000);
+  expect(await readSavedBoard(page, endlessId!)).toMatchObject({ moves: 1, hintsUsed: 1 });
+  expect((await readSavedBoard(page, endlessId!))?.elapsedSeconds).toBeGreaterThan(0);
   await page.getByTestId("reset-button").click();
-  await expect.poll(async () => (await readSavedBoard(page, endlessId!))?.placements).toEqual({});
+  await expect.poll(() => readSavedBoard(page, endlessId!)).toMatchObject({
+    placements: {}, moves: 0, elapsedSeconds: 0, hintsUsed: 0,
+  });
   await page.getByTestId("undo-button").click();
   await expect(tile).toHaveAttribute("data-piece", "safe");
 
@@ -159,6 +166,7 @@ test("resumes an unfinished Endless board after reopening Today", async ({ page 
   await selectEndless();
   await expect(page.getByTestId(tileId)).toHaveAttribute("data-piece", "safe");
   expect(await page.evaluate(() => localStorage.getItem("chroma_lock_endless_board_v1:easy"))).toBe(endlessId);
+  expect(await readSavedBoard(page, endlessId!)).toMatchObject({ moves: 0, hintsUsed: 0 });
 });
 
 test("saves Today's Lock when chosen from the archive win screen before any move", async ({ page }) => {

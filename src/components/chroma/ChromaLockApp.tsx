@@ -722,18 +722,25 @@ export function ChromaLockApp({ initialUser, initialDailyPuzzle, skipTutorial, h
   }, [history, muted]);
 
   const handleReset = useCallback(() => {
-    if (isEndlessSpec(spec) && hasWonCurrent) {
-      handleSelectEndless(spec.difficulty);
-      playEraseTick(muted);
-      return;
+    const endless = isEndlessSpec(spec);
+    if (endless) {
+      if (hasWonCurrent) {
+        handleSelectEndless(spec.difficulty);
+        playEraseTick(muted);
+        return;
+      }
+      setMoves(0);
+      setElapsedSeconds(0);
+      setHintsUsed(0);
     }
     if (spec.mode === "daily" && hasWonCurrent) {
       loadPuzzle(spec);
       playEraseTick(muted);
       return;
     }
-    if (Object.keys(placements).length === 0) return;
-    setHistory((h) => [...h.slice(-39), placements]);
+    if (Object.keys(placements).length > 0) {
+      setHistory((h) => [...h.slice(-39), placements]);
+    } else if (!endless) return;
     setPlacements({});
     setActiveHint(null);
     setHintStage(0);
@@ -1357,7 +1364,9 @@ export function ChromaLockApp({ initialUser, initialDailyPuzzle, skipTutorial, h
               type="button"
               data-testid="reset-button"
               onClick={handleReset}
-              disabled={Object.keys(placements).length === 0 && !(hasWonCurrent && (spec.mode === "daily" || isEndlessSpec(spec)))}
+              disabled={Object.keys(placements).length === 0 &&
+                !(hasWonCurrent && spec.mode === "daily") &&
+                !(isEndlessSpec(spec) && (hasWonCurrent || moves || elapsedSeconds || hintsUsed))}
               className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900/75 text-xs font-semibold text-slate-200 transition hover:border-slate-600 active:scale-95 disabled:opacity-40"
             >
               <RotateCcw className="h-3.5 w-3.5" />
